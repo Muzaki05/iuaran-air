@@ -21,6 +21,7 @@
 <body>
 
     @include('partials.sidebar')
+    <div class="app-sidebar-backdrop" id="sidebar-backdrop"></div>
 
     <main class="app-main">
 

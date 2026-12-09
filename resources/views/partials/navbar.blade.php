@@ -2,7 +2,11 @@
 
     <div class="app-topbar__inner">
 
-        <div>
+        <button type="button" class="app-topbar__menu" id="sidebar-toggle" aria-label="Buka menu" aria-controls="app-sidebar" aria-expanded="false">
+            <i class="fa-solid fa-bars"></i>
+        </button>
+
+        <div class="app-topbar__heading">
 
             <h1 class="app-topbar__title">
                 @yield('title', 'Dashboard')
@@ -16,7 +20,7 @@
 
         <div class="app-topbar__user">
 
-            <span>
+            <span class="app-topbar__greeting">
                 Selamat datang,
                 <b>{{ Auth::user()->name }}</b>
             </span>

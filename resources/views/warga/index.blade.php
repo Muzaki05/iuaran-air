@@ -205,9 +205,14 @@
                             @unless ($isPetugas)
                                 <td>
                                     @if ($hasAccount)
-                                        <span style="display: inline-flex; align-items: center; gap: 0.3rem; background: #dcfce7; color: #166534; border: 1px solid #86efac; padding: 0.2rem 0.65rem; border-radius: 9999px; font-size: 0.76rem; font-weight: 700; white-space: nowrap;">
-                                            <i class="fa-solid fa-user-check"></i> Aktif
-                                        </span>
+                                        <div style="display: grid; gap: 0.3rem;">
+                                            <span style="display: inline-flex; align-items: center; gap: 0.3rem; background: #dcfce7; color: #166534; border: 1px solid #86efac; padding: 0.2rem 0.65rem; border-radius: 9999px; font-size: 0.76rem; font-weight: 700; white-space: nowrap; width: fit-content;">
+                                                <i class="fa-solid fa-user-check"></i> Aktif
+                                            </span>
+                                            <span style="font-size: 0.75rem; color: #475569; overflow-wrap: anywhere;">
+                                                {{ $item->akun_email ?? '-' }}
+                                            </span>
+                                        </div>
                                     @else
                                         <span style="display: inline-flex; align-items: center; gap: 0.3rem; background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; padding: 0.2rem 0.65rem; border-radius: 9999px; font-size: 0.76rem; font-weight: 700; white-space: nowrap;">
                                             <i class="fa-solid fa-user-clock"></i> Belum Dibuat
@@ -633,7 +638,7 @@
 
             <div style="margin-top: 1rem; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 0.7rem 1rem; border-radius: 0.65rem; font-size: 0.84rem; display: flex; align-items: center; gap: 0.6rem;">
                 <i class="fa-solid fa-circle-info"></i>
-                <span>Setiap akun akan menggunakan password acak yang berbeda dan wajib diganti saat pertama kali login.</span>
+                <span>Password awal acak ditampilkan setelah akun dibuat. Simpan atau unduh kredensial saat itu karena password tidak dapat dilihat kembali dan wajib diganti setelah login.</span>
             </div>
 
             <div style="margin-top: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; background: #f8fafc; border: 1px solid #e2e8f0; padding: 0.75rem 1rem; border-radius: 0.75rem;">

@@ -18,7 +18,7 @@
     ])
 </head>
 
-<body>
+<body class="role-{{ strtolower((string) (auth()->user()?->role ?? 'guest')) }}">
 
     @include('partials.sidebar')
     <div class="app-sidebar-backdrop" id="sidebar-backdrop"></div>

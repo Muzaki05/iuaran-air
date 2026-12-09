@@ -332,3 +332,91 @@ body {
         min-height: 44px;
     }
 }
+
+@media (max-width: 900px) {
+    body.role-warga .app-main__content,
+    body.role-petugas .app-main__content {
+        overflow-x: hidden;
+    }
+
+    body.role-warga .app-main__content > *,
+    body.role-petugas .app-main__content > * {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    body.role-warga .app-topbar__heading,
+    body.role-petugas .app-topbar__heading {
+        overflow: hidden;
+    }
+
+    body.role-warga .app-topbar__title,
+    body.role-petugas .app-topbar__title {
+        overflow-wrap: anywhere;
+    }
+}
+
+@media (max-width: 640px) {
+    body.role-warga .app-main__content,
+    body.role-petugas .app-main__content {
+        padding: 0.6rem;
+    }
+
+    body.role-warga .app-topbar__title,
+    body.role-petugas .app-topbar__title {
+        font-size: 1rem;
+    }
+
+    body.role-warga .warga-act-item {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+
+    body.role-warga .warga-act-right {
+        width: 100%;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+
+    body.role-warga .warga-act-time {
+        white-space: normal;
+    }
+
+    body.role-warga .warga-info-card {
+        padding: 1rem;
+    }
+
+    body.role-warga #pembayaran-page .warga-pay-top {
+        align-items: flex-start;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+    }
+
+    body.role-warga #pembayaran-page .warga-summary-banner {
+        gap: 0.75rem;
+        padding: 0.9rem;
+    }
+
+    body.role-warga #pembayaran-page .warga-summary-amount {
+        font-size: clamp(1.25rem, 6vw, 1.5rem);
+        overflow-wrap: anywhere;
+    }
+
+    body.role-petugas .petugas-top-banner {
+        align-items: stretch;
+        flex-direction: column;
+        padding: 0.9rem 1rem;
+    }
+
+    body.role-petugas .petugas-date-box {
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    body.role-petugas .warga-page__card,
+    body.role-petugas #pembayaran-page .petugas-card {
+        padding: 0.9rem;
+    }
+}

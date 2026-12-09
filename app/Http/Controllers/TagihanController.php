@@ -20,6 +20,11 @@ class TagihanController extends Controller
         return (auth()->user()?->role ?? null) === 'petugas';
     }
 
+    private function isWarga(): bool
+    {
+        return (auth()->user()?->role ?? null) === 'warga';
+    }
+
     private function petugasRt(): ?string
     {
         if (! $this->isPetugas()) {
@@ -35,6 +40,10 @@ class TagihanController extends Controller
     {
         if ($this->isPetugas()) {
             abort(403, 'Petugas RT hanya memiliki akses memantau tagihan di wilayah RT-nya.');
+        }
+
+        if ($this->isWarga()) {
+            abort(403, 'Akun warga hanya dapat melihat tagihan milik sendiri.');
         }
     }
 
@@ -60,6 +69,16 @@ class TagihanController extends Controller
 
     private function applyRtScopeToTagihan(Builder $query): Builder
     {
+        if ($this->isWarga()) {
+            $wargaId = auth()->user()?->warga?->id;
+
+            if (! $wargaId) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            $query->where('warga_id', $wargaId);
+        }
+
         if ($this->isPetugas()) {
             $petugasRt = $this->petugasRt();
 
@@ -77,6 +96,14 @@ class TagihanController extends Controller
 
     private function ensureTagihanAuthorized(Tagihan $tagihan): void
     {
+        if ($this->isWarga()) {
+            $wargaId = auth()->user()?->warga?->id;
+
+            if (! $wargaId || (string) $tagihan->warga_id !== (string) $wargaId) {
+                abort(403, 'Anda hanya dapat mengakses tagihan milik Anda.');
+            }
+        }
+
         if (! $this->isPetugas()) {
             return;
         }
@@ -277,6 +304,8 @@ class TagihanController extends Controller
 
     public function store(Request $request)
     {
+        abort_if($this->isWarga(), 403, 'Akun warga tidak dapat membuat tagihan.');
+
         if ($this->isPetugas()) {
             $petugasRt = $this->petugasRt();
 

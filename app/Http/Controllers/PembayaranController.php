@@ -43,6 +43,18 @@ class PembayaranController extends Controller
     {
         $petugasRt = $this->petugasRt();
 
+        if ((auth()->user()?->role ?? null) === 'warga') {
+            $wargaId = auth()->user()?->warga?->id;
+
+            if (! $wargaId) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            return $query->whereHas('tagihan', function ($q) use ($wargaId) {
+                $q->where('warga_id', $wargaId);
+            });
+        }
+
         if ($this->isPetugas()) {
             if (! $petugasRt) {
                 return $query->whereRaw('1 = 0');
@@ -59,6 +71,14 @@ class PembayaranController extends Controller
     private function applyRtScopeToTagihan(Builder $query): Builder
     {
         $petugasRt = $this->petugasRt();
+
+        if ((auth()->user()?->role ?? null) === 'warga') {
+            $wargaId = auth()->user()?->warga?->id;
+
+            return $wargaId
+                ? $query->where('warga_id', $wargaId)
+                : $query->whereRaw('1 = 0');
+        }
 
         if ($this->isPetugas()) {
             if (! $petugasRt) {
@@ -188,9 +208,10 @@ class PembayaranController extends Controller
     {
         $this->denyPetugasWriteAccess();
 
-        $tagihans = Tagihan::with('warga')
-            ->whereIn('status', ['belum_bayar', 'terlambat'])
-            ->get();
+        $tagihanQuery = Tagihan::with('warga')
+            ->whereIn('status', ['belum_bayar', 'terlambat']);
+        $this->applyRtScopeToTagihan($tagihanQuery);
+        $tagihans = $tagihanQuery->get();
 
         return view('pembayaran.create', compact('tagihans'));
     }
@@ -238,6 +259,15 @@ class PembayaranController extends Controller
                         'tagihan_id' => 'Tagihan tidak sesuai dengan wilayah atau warga yang dipilih.',
                     ]);
                 }
+            }
+
+            if (
+                (auth()->user()?->role ?? null) === 'warga'
+                && (string) $tagihan->warga_id !== (string) auth()->user()?->warga?->id
+            ) {
+                throw ValidationException::withMessages([
+                    'tagihan_id' => 'Anda hanya dapat membayar tagihan milik sendiri.',
+                ]);
             }
 
             if (in_array($tagihan->status, ['lunas', 'Lunas'], true)) {

@@ -71,6 +71,54 @@ it('uses the configured tariff as the default in billing forms', function () {
         ->assertSee('name="nominal" value="6000"', false);
 });
 
+it('shows warga only their own bills in the list and dashboard', function () {
+    $oman = User::factory()->create(['role' => 'warga', 'name' => 'Oman']);
+    $ahmad = User::factory()->create(['role' => 'warga', 'name' => 'Ahmad']);
+
+    $omanWarga = Warga::create([
+        'user_id' => $oman->id,
+        'nik' => '3200000000001001',
+        'nama_kepala_keluarga' => 'Oman',
+        'alamat' => 'Jalan Oman',
+        'rt' => '001',
+        'rw' => '001',
+    ]);
+    $ahmadWarga = Warga::create([
+        'user_id' => $ahmad->id,
+        'nik' => '3200000000001002',
+        'nama_kepala_keluarga' => 'Ahmad',
+        'alamat' => 'Jalan Ahmad',
+        'rt' => '001',
+        'rw' => '001',
+    ]);
+
+    $omanTagihan = createTagihanForDeletionTest([
+        'warga_id' => $omanWarga->id,
+        'nominal' => 5100,
+    ]);
+    createTagihanForDeletionTest([
+        'warga_id' => $ahmadWarga->id,
+        'nominal' => 9900,
+    ]);
+
+    $this->actingAs($oman)
+        ->get(route('tagihan.index'))
+        ->assertOk()
+        ->assertSee('Oman')
+        ->assertDontSee('Ahmad');
+
+    $this->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('Rp 5.100')
+        ->assertDontSee('Rp 9.900');
+
+    $this->get(route('tagihan.show', $omanTagihan))
+        ->assertOk();
+
+    $this->get(route('tagihan.show', Tagihan::where('warga_id', $ahmadWarga->id)->firstOrFail()))
+        ->assertForbidden();
+});
+
 it('soft deletes an unpaid bill with its deletion details and restores its payment data unchanged', function () {
     $admin = User::factory()->create(['role' => 'admin', 'name' => 'Admin SIPADA']);
     $tagihan = createTagihanForDeletionTest([

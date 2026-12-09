@@ -42,6 +42,10 @@ class WargaController extends Controller
         if ($this->isPetugas()) {
             abort(403, 'Petugas RT hanya memiliki akses melihat data warga di wilayah RT-nya.');
         }
+
+        if ((auth()->user()?->role ?? null) === 'warga') {
+            abort(403, 'Akun warga tidak dapat mengakses pengelolaan data warga.');
+        }
     }
 
     /*
@@ -243,6 +247,12 @@ class WargaController extends Controller
 
     public function index(Request $request)
     {
+        abort_if(
+            (auth()->user()?->role ?? null) === 'warga',
+            403,
+            'Akun warga tidak dapat mengakses data seluruh warga.'
+        );
+
         $search = $request->input('search');
         $status = $request->input('status');
         $rtFilter = $request->input('rt');
@@ -531,6 +541,12 @@ class WargaController extends Controller
 
     public function show($id)
     {
+        abort_if(
+            (auth()->user()?->role ?? null) === 'warga',
+            403,
+            'Akun warga tidak dapat mengakses data warga lain.'
+        );
+
         $warga = Warga::findOrFail($id);
 
         if ($this->isPetugas()) {

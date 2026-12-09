@@ -18,6 +18,11 @@ class DashboardController extends Controller
         return (auth()->user()->role ?? null) === 'petugas';
     }
 
+    private function isWarga(): bool
+    {
+        return (auth()->user()->role ?? null) === 'warga';
+    }
+
     private function petugasRt(): ?string
     {
         if (! $this->isPetugas()) {
@@ -41,6 +46,14 @@ class DashboardController extends Controller
 
     private function applyRtScopeToWarga(Builder $query, ?string $rt): Builder
     {
+        if ($this->isWarga()) {
+            $wargaId = auth()->user()?->warga?->id;
+
+            return $wargaId
+                ? $query->whereKey($wargaId)
+                : $query->whereRaw('1 = 0');
+        }
+
         if ($this->isPetugas()) {
             if (! $rt) {
                 return $query->whereRaw('1 = 0');
@@ -54,6 +67,14 @@ class DashboardController extends Controller
 
     private function applyRtScopeToTagihan(Builder $query, ?string $rt): Builder
     {
+        if ($this->isWarga()) {
+            $wargaId = auth()->user()?->warga?->id;
+
+            return $wargaId
+                ? $query->where('warga_id', $wargaId)
+                : $query->whereRaw('1 = 0');
+        }
+
         if ($this->isPetugas()) {
             if (! $rt) {
                 return $query->whereRaw('1 = 0');
@@ -69,6 +90,18 @@ class DashboardController extends Controller
 
     private function applyRtScopeToPembayaran(Builder $query, ?string $rt): Builder
     {
+        if ($this->isWarga()) {
+            $wargaId = auth()->user()?->warga?->id;
+
+            if (! $wargaId) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            return $query->whereHas('tagihan', function ($q) use ($wargaId) {
+                $q->where('warga_id', $wargaId);
+            });
+        }
+
         if ($this->isPetugas()) {
             if (! $rt) {
                 return $query->whereRaw('1 = 0');
@@ -153,6 +186,14 @@ class DashboardController extends Controller
                     $notifQuery->whereHas('warga', function ($q) use ($petugasRt) {
                         $q->where('rt', $petugasRt);
                     });
+                }
+            } elseif ($this->isWarga()) {
+                $wargaId = $user->warga?->id;
+
+                if (! $wargaId) {
+                    $notifQuery->whereRaw('1 = 0');
+                } else {
+                    $notifQuery->where('warga_id', $wargaId);
                 }
             }
             $notifikasiList = $notifQuery->latest('id')->take(3)->get();

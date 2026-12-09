@@ -8,6 +8,7 @@ export default defineConfig({
                 'resources/css/app.css',
                 'resources/css/sidebar.css',
                 'resources/css/navbar.css',
+                'resources/css/login.css',
                 'resources/js/app.js',
             ],
             refresh: true,

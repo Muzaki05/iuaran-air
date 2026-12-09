@@ -1,4 +1,4 @@
-<aside class="app-sidebar">
+<aside class="app-sidebar" id="app-sidebar">
 
     <!-- 1. Header / Brand Logo -->
     <div class="app-sidebar__brand">

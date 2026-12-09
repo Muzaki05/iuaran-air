@@ -161,3 +161,80 @@ body {
 .warga-page__pagination {
     margin-top: 1.5rem;
 }
+/* ==========================================
+   RESPONSIVE / MOBILE (<= 900px)
+   Sidebar menjadi drawer yang dibuka lewat tombol hamburger.
+========================================== */
+.app-topbar__menu,
+.app-sidebar-backdrop {
+    display: none;
+}
+
+@media (max-width: 900px) {
+    .app-sidebar {
+        width: 16rem;
+        z-index: 60;
+        transform: translateX(-100%);
+        box-shadow: none;
+        transition: transform 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    body.sidebar-open .app-sidebar {
+        transform: translateX(0);
+        box-shadow: 0 20px 45px rgba(0, 51, 153, 0.25);
+    }
+
+    body.sidebar-open {
+        overflow: hidden;
+    }
+
+    .app-sidebar-backdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 55;
+        background: rgba(15, 23, 42, 0.5);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.25s ease;
+    }
+
+    body.sidebar-open .app-sidebar-backdrop {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    .app-main {
+        margin-left: 0;
+        min-width: 0;
+        width: 100%;
+    }
+
+    .app-main__content {
+        padding: 0.75rem;
+        min-width: 0;
+        /* Jika ada tabel/komponen lebar, konten bisa digeser ke samping */
+        overflow-x: auto;
+    }
+
+    .app-topbar__menu {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 auto;
+        width: 2.5rem;
+        height: 2.5rem;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.6rem;
+        background: #ffffff;
+        color: #0f172a;
+        font-size: 1.1rem;
+        cursor: pointer;
+    }
+
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+        font-size: 16px; /* mencegah zoom otomatis di iOS */
+    }
+}

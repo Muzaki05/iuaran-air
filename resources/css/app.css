@@ -238,3 +238,97 @@ body {
         font-size: 16px; /* mencegah zoom otomatis di iOS */
     }
 }
+
+/* ==========================================
+   MOBILE (<= 640px): grid satu kolom, tabel geser, tombol cukup besar
+========================================== */
+@media (max-width: 640px) {
+    /* Kartu statistik & form filter: satu kolom */
+    .kpi-row-4,
+    .admin-mid-3,
+    .admin-bot-2,
+    .petugas-bot-2,
+    .quick-grid-2,
+    .warga-dash-grid-3,
+    .warga-dash-bot,
+    #pembayaran-page .stats-grid,
+    #pembayaran-page .filter-panel,
+    #pembayaran-page .petugas-stats,
+    #pembayaran-page .petugas-form-grid,
+    .pengaturan-page__grid,
+    .pengaturan-page__info-list,
+    .pengaturan-page__form-grid,
+    .tagihan-page__stats,
+    .tagihan-page__manual-grid,
+    .tagihan-page__filter-grid,
+    .tagihan-page__warga-filter-grid,
+    .tagihan-page__bottom-grid,
+    .stats-grid-laporan,
+    .modal-info-grid {
+        grid-template-columns: 1fr !important;
+    }
+
+    .filter-form,
+    .filter-action-group,
+    .filter-row,
+    .petugas-history-top,
+    .warga-page__header {
+        flex-direction: column;
+        align-items: stretch !important;
+        gap: 0.6rem;
+    }
+
+    .filter-form > *,
+    .filter-row > * {
+        width: 100%;
+        min-width: 0;
+    }
+
+    /* Judul halaman lebih kecil */
+    .warga-page__header h2,
+    .app-main__content h1,
+    .app-main__content h2 {
+        font-size: 1.25rem;
+    }
+
+    .warga-page__card,
+    .app-panel__body {
+        padding: 1rem;
+    }
+
+    /* Tabel dapat digeser ke samping */
+    .app-main__content table {
+        min-width: 640px;
+    }
+
+    .warga-page__table-wrapper,
+    .tagihan-page__table-wrap,
+    .table-responsive,
+    [class*="table-wrap"],
+    [class*="table-container"] {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    /* Target sentuh >= 44px */
+    .app-main__content button,
+    .app-main__content .btn-add,
+    .app-main__content [class*="btn-"],
+    .app-main__content [class^="btn"],
+    .warga-page__import,
+    .pengaturan-page__btn-primary,
+    .pengaturan-page__btn-outline,
+    .petugas-btn-submit,
+    .petugas-btn-excel,
+    .petugas-page-btn {
+        min-height: 44px;
+    }
+
+    .btn-action,
+    .petugas-btn-eye,
+    .warga-btn-detail,
+    .warga-btn-bayar {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}

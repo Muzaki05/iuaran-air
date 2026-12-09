@@ -2089,8 +2089,8 @@
         })
         .then(async response => {
             const data = await response.json();
-            if (data.snap_token) {
-                openSnapWithToken(data.snap_token);
+            if ((data.snap_token || data.snapToken)) {
+                openSnapWithToken((data.snap_token || data.snapToken));
             } else {
                 alert(data.message || 'Gagal mengambil token pembayaran.');
             }
@@ -2122,8 +2122,8 @@
         })
         .then(async response => {
             const data = await response.json();
-            if (data.snap_token) {
-                openSnapWithToken(data.snap_token);
+            if ((data.snap_token || data.snapToken)) {
+                openSnapWithToken((data.snap_token || data.snapToken));
             } else if (data.redirect_url) {
                 window.location.href = data.redirect_url;
             } else {

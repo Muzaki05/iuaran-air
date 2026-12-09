@@ -61,6 +61,7 @@ Route::middleware('auth')->group(function () {
 
     // Rute untuk mengambil Snap Token Midtrans (QRIS / Online Payment)
     Route::post('/pembayaran/{id}/snap-token', [PembayaranController::class, 'generateSnapToken'])->name('pembayaran.snap');
+    Route::post('/pembayaran/{id}/sync-status', [PembayaranController::class, 'syncMidtransStatus'])->name('pembayaran.sync');
 
     // ==========================================
     // RUTE KHUSUS ADMIN: LAPORAN & PENGATURAN

@@ -1,0 +1,148 @@
+/* Sidebar Main Layout */
+.app-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 12rem; /* Lebar diperkecil */
+    box-sizing: border-box;
+    height: 100vh;
+    color: #ffffff;
+    box-shadow: 0 20px 45px rgba(0, 51, 153, 0.25);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden; /* Mencegah cipratan air keluar dari sidebar */
+    background: linear-gradient(180deg, #0B5ED7 0%, #003399 100%);
+    padding: 1rem 0.5rem; /* Padding disesuaikan */
+}
+
+/* Memastikan konten (Header, Nav, Logout) selalu di atas gambar air */
+.app-sidebar__brand,
+.app-sidebar__nav,
+.app-sidebar__footer {
+    position: relative;
+    z-index: 2;
+}
+
+/* Header / Brand Logo */
+.app-sidebar__brand {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem; /* Gap diperkecil */
+    padding: 0.25rem 0.5rem 1rem 0.5rem;
+}
+
+.app-sidebar__logo {
+    width: 4rem; /* Ukuran logo diperkecil dari 2.8rem */
+    height: 4rem;
+    object-fit: contain;
+    background: transparent !important;
+    border-radius: 0;
+}
+
+.app-sidebar__title {
+    font-size: 0.95rem; /* Font judul diperkecil dari 1.25rem */
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    margin: 0;
+    line-height: 1.2;
+    color: #ffffff;
+}
+
+.app-sidebar__subtitle {
+    font-size: 0.72rem; /* Subtitle diperkecil dari 0.85rem */
+    color: rgba(255, 255, 255, 0.8);
+    margin: 0;
+}
+
+/* Navigation Menu */
+.app-sidebar__nav {
+    margin-top: 0.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.app-sidebar__link {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem; /* Gap icon-teks diperkecil */
+    padding: 0.6rem 0.65rem; /* Padding item diperkecil */
+    border-radius: 0.5rem;
+    color: rgba(255, 255, 255, 0.9);
+    text-decoration: none;
+    font-weight: 500;
+    font-size: 0.82rem; /* Ukuran teks menu diperkecil dari 0.95rem */
+    transition: all 0.2s ease;
+}
+
+.app-sidebar__link i {
+    font-size: 0.95rem; /* Ukuran icon diperkecil dari 1.15rem */
+    width: 1.2rem;
+    text-align: center;
+}
+
+.app-sidebar__link:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+}
+
+/* Menu Active State */
+.app-sidebar__link--active {
+    background: #2563eb !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+}
+
+/* Footer & Logout */
+.app-sidebar__footer {
+    margin-top: auto;
+    padding: 0.5rem 0.5rem 0.75rem 0.5rem;
+}
+
+.app-sidebar__logout {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: #ffffff;
+    padding: 0.5rem;
+    font-weight: 600;
+    font-size: 0.82rem; /* Ukuran teks logout diperkecil */
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    transition: opacity 0.2s ease;
+}
+
+.app-sidebar__logout i {
+    font-size: 0.95rem; /* Icon logout diperkecil */
+}
+
+.app-sidebar__logout:hover {
+    opacity: 0.8;
+}
+
+/* Gambar Dekorasi Air */
+.app-sidebar__water-bg {
+    position: absolute;
+    left: -70px;
+    bottom: 60px;
+
+    width: 135%;
+    height: auto;
+
+    max-height: none;
+
+    object-fit: contain;
+    object-position: left bottom;
+
+    transform: scale(2.0);
+    transform-origin: left bottom;
+
+    opacity: 0.95;
+    pointer-events: none;
+    mix-blend-mode: overlay;
+    filter: brightness(1.2) contrast(1.1);
+
+    z-index: 1;
+}

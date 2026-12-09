@@ -1,0 +1,43 @@
+/* Navbar / Topbar */
+.app-topbar {
+    background: #ffffff;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    box-shadow: none;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.app-topbar__inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.25rem 2rem;
+    min-height: 90px;
+}
+
+.app-topbar__title {
+    font-size: 1.6rem;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0;
+}
+
+.app-topbar__subtitle {
+    margin-top: 0.2rem;
+    color: #64748b;
+}
+
+.app-topbar__user {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    color: #334155;
+}
+
+.app-topbar__avatar {
+    width: 2.7rem;
+    height: 2.7rem;
+    border-radius: 9999px;
+}

@@ -1,0 +1,268 @@
+<?php
+
+use App\Models\Tagihan;
+use App\Models\Pembayaran;
+use App\Models\Pengaturan;
+use App\Models\User;
+use App\Models\Warga;
+
+function createTagihanForDeletionTest(array $attributes = []): Tagihan
+{
+    static $sequence = 1;
+
+    $warga = Warga::create([
+        'nik' => '320000000000' . str_pad((string) $sequence++, 4, '0', STR_PAD_LEFT),
+        'nama_kepala_keluarga' => 'Warga Tagihan Test',
+        'alamat' => 'Jalan Test',
+        'rt' => '001',
+        'rw' => '001',
+    ]);
+
+    return Tagihan::create(array_merge([
+        'warga_id' => $warga->id,
+        'bulan' => 7,
+        'tahun' => 2026,
+        'nominal' => 5000,
+        'jatuh_tempo' => '2026-07-31',
+        'status' => 'belum_bayar',
+        'keterangan' => 'Tagihan test',
+    ], $attributes));
+}
+
+it('stores the selected month as a number', function () {
+    $user = User::factory()->create();
+    $warga = Warga::create([
+        'nik' => '3200000000000002',
+        'nama_kepala_keluarga' => 'Warga Tagihan Test',
+        'alamat' => 'Jalan Test',
+        'rt' => '001',
+        'rw' => '001',
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('tagihan.store'), [
+            'warga_id' => $warga->id,
+            'bulan' => '10',
+            'tahun' => 2026,
+            'nominal' => 5000,
+            'jatuh_tempo' => '2026-11-28',
+            'status' => 'belum_bayar',
+            'keterangan' => 'Tagihan bulan Oktober',
+        ])
+        ->assertRedirect(route('tagihan.index'));
+
+    expect(Tagihan::firstOrFail()->bulan)->toBe(10);
+});
+
+it('uses the configured tariff as the default in billing forms', function () {
+    Pengaturan::create(['tarif_iuran_air' => 6000]);
+
+    $petugas = User::factory()->create(['role' => 'petugas']);
+    $this->actingAs($petugas)
+        ->get(route('tagihan.index'))
+        ->assertOk()
+        ->assertSee('value="6000"', false)
+        ->assertSee('Rp6.000 per bulan');
+
+    $admin = User::factory()->create(['role' => 'admin']);
+    $this->actingAs($admin)
+        ->get(route('tagihan.generate.form'))
+        ->assertOk()
+        ->assertSee('name="nominal" value="6000"', false);
+});
+
+it('soft deletes an unpaid bill with its deletion details and restores its payment data unchanged', function () {
+    $admin = User::factory()->create(['role' => 'admin', 'name' => 'Admin SIPADA']);
+    $tagihan = createTagihanForDeletionTest([
+        'nominal' => 7500,
+        'keterangan' => 'Data tagihan asli',
+    ]);
+    $pembayaran = Pembayaran::create([
+        'tagihan_id' => $tagihan->id,
+        'metode' => 'qris',
+        'jumlah_bayar' => 7500,
+        'status' => 'pending',
+    ]);
+
+    $this->actingAs($admin)
+        ->delete(route('tagihan.destroy', $tagihan), [
+            'deletion_reason' => 'Salah input',
+        ])
+        ->assertRedirect(route('tagihan.index'))
+        ->assertSessionHas('success', 'Tagihan berhasil dihapus.');
+
+    $deletedTagihan = Tagihan::onlyTrashed()->with('deletedBy')->findOrFail($tagihan->id);
+    expect($deletedTagihan->deleted_by)->toBe($admin->id)
+        ->and($deletedTagihan->deletedBy->name)->toBe('Admin SIPADA')
+        ->and($deletedTagihan->deletion_reason)->toBe('Salah input')
+        ->and($deletedTagihan->deleted_at)->not->toBeNull()
+        ->and($deletedTagihan->nominal)->toBe(7500)
+        ->and($deletedTagihan->bulan)->toBe(7)
+        ->and($deletedTagihan->tahun)->toBe(2026);
+
+    $this->get(route('tagihan.deleted'))
+        ->assertOk()
+        ->assertSee('Admin SIPADA')
+        ->assertSee('Salah input')
+        ->assertSee('Warga Tagihan Test')
+        ->assertSee('Rp 7.500');
+
+    expect(Pembayaran::findOrFail($pembayaran->id)->tagihan_id)->toBe($tagihan->id);
+
+    $this->post(route('tagihan.restore', $tagihan->id))
+        ->assertRedirect(route('tagihan.deleted'))
+        ->assertSessionHas('success', 'Tagihan berhasil dipulihkan.');
+
+    $restoredTagihan = Tagihan::findOrFail($tagihan->id);
+    expect($restoredTagihan->nominal)->toBe(7500)
+        ->and($restoredTagihan->bulan)->toBe(7)
+        ->and($restoredTagihan->tahun)->toBe(2026)
+        ->and($restoredTagihan->status)->toBe('belum_bayar')
+        ->and($restoredTagihan->keterangan)->toBe('Data tagihan asli')
+        ->and($restoredTagihan->warga_id)->toBe($tagihan->warga_id)
+        ->and($restoredTagihan->deleted_by)->toBeNull()
+        ->and($restoredTagihan->deletion_reason)->toBeNull()
+        ->and(Pembayaran::where('tagihan_id', $tagihan->id)->count())->toBe(1)
+        ->and(Pembayaran::findOrFail($pembayaran->id)->status)->toBe('pending');
+});
+
+it('allows an overdue bill without a successful payment to be deleted', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $tagihan = createTagihanForDeletionTest(['status' => 'terlambat']);
+
+    $this->actingAs($admin)
+        ->delete(route('tagihan.destroy', $tagihan), [
+            'deletion_reason' => 'Kesalahan periode tagihan',
+        ])
+        ->assertRedirect(route('tagihan.index'))
+        ->assertSessionHas('success', 'Tagihan berhasil dihapus.');
+
+    expect(Tagihan::onlyTrashed()->find($tagihan->id)->deletion_reason)
+        ->toBe('Kesalahan periode tagihan');
+});
+
+it('rejects deletion of a bill marked as paid with the required message', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $tagihan = createTagihanForDeletionTest(['status' => 'lunas']);
+
+    $this->actingAs($admin)
+        ->delete(route('tagihan.destroy', $tagihan), [
+            'deletion_reason' => 'Data tidak sesuai',
+        ])
+        ->assertRedirect(route('tagihan.index'))
+        ->assertSessionHas('error', 'Tagihan ini sudah lunas dan memiliki riwayat pembayaran. Penghapusan tidak diizinkan.');
+
+    expect(Tagihan::find($tagihan->id))->not->toBeNull()
+        ->and(Tagihan::onlyTrashed()->find($tagihan->id))->toBeNull();
+});
+
+it('rejects deletion when a successful payment exists even if the bill status is unpaid', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $tagihan = createTagihanForDeletionTest(['status' => 'belum_bayar']);
+    $pembayaran = Pembayaran::create([
+        'tagihan_id' => $tagihan->id,
+        'metode' => 'cash',
+        'jumlah_bayar' => $tagihan->nominal,
+        'status' => 'berhasil',
+        'waktu_bayar' => '2026-07-19 10:00:00',
+    ]);
+
+    $this->actingAs($admin)
+        ->delete(route('tagihan.destroy', $tagihan), [
+            'deletion_reason' => 'Data ganda',
+        ])
+        ->assertRedirect(route('tagihan.index'))
+        ->assertSessionHas('error', 'Tagihan ini sudah lunas dan memiliki riwayat pembayaran. Penghapusan tidak diizinkan.');
+
+    expect(Tagihan::find($tagihan->id))->not->toBeNull()
+        ->and(Pembayaran::find($pembayaran->id))->not->toBeNull();
+});
+
+it('requires a non-empty deletion reason', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $tagihan = createTagihanForDeletionTest();
+
+    $this->actingAs($admin)
+        ->from(route('tagihan.index'))
+        ->delete(route('tagihan.destroy', $tagihan), [
+            'deletion_reason' => '   ',
+        ])
+        ->assertRedirect(route('tagihan.index'))
+        ->assertSessionHasErrors('deletion_reason');
+
+    expect(Tagihan::find($tagihan->id))->not->toBeNull();
+});
+
+it('allows only admins to delete bills', function () {
+    $tagihan = createTagihanForDeletionTest();
+
+    foreach (['petugas', 'warga'] as $role) {
+        $this->actingAs(User::factory()->create(['role' => $role]))
+            ->delete(route('tagihan.destroy', $tagihan), [
+                'deletion_reason' => 'Data tidak sesuai',
+            ])
+            ->assertForbidden();
+    }
+
+    expect(Tagihan::find($tagihan->id))->not->toBeNull();
+});
+
+it('allows admins to view deleted bills and restore them without creating a duplicate bill', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $tagihan = createTagihanForDeletionTest();
+    $tagihan->delete();
+
+    $this->actingAs($admin)
+        ->get(route('tagihan.deleted'))
+        ->assertOk()
+        ->assertSee('Warga Tagihan Test')
+        ->assertSee('Pulihkan');
+
+    $this->post(route('tagihan.restore', $tagihan->id))
+        ->assertRedirect(route('tagihan.deleted'))
+        ->assertSessionHas('success', 'Tagihan berhasil dipulihkan.');
+
+    expect(Tagihan::where('warga_id', $tagihan->warga_id)
+        ->where('bulan', $tagihan->bulan)
+        ->where('tahun', $tagihan->tahun)
+        ->count())->toBe(1);
+});
+
+it('restricts deleted bill history and restoration to admins', function () {
+    $tagihan = createTagihanForDeletionTest();
+    $tagihan->delete();
+
+    foreach (['petugas', 'warga'] as $role) {
+        $this->actingAs(User::factory()->create(['role' => $role]))
+            ->get(route('tagihan.deleted'))
+            ->assertForbidden();
+
+        $this->post(route('tagihan.restore', $tagihan->id))
+            ->assertForbidden();
+    }
+
+    expect(Tagihan::onlyTrashed()->find($tagihan->id))->not->toBeNull();
+});
+
+it('does not restore a bill when the same resident already has an active bill for that period', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $deletedTagihan = createTagihanForDeletionTest();
+    $deletedTagihan->delete();
+    $activeTagihan = Tagihan::create([
+        'warga_id' => $deletedTagihan->warga_id,
+        'bulan' => $deletedTagihan->bulan,
+        'tahun' => $deletedTagihan->tahun,
+        'nominal' => 6000,
+        'jatuh_tempo' => '2026-07-31',
+        'status' => 'belum_bayar',
+    ]);
+
+    $this->actingAs($admin)
+        ->post(route('tagihan.restore', $deletedTagihan->id))
+        ->assertRedirect(route('tagihan.deleted'))
+        ->assertSessionHas('warning');
+
+    expect(Tagihan::count())->toBe(1)
+        ->and(Tagihan::first()->id)->toBe($activeTagihan->id)
+        ->and(Tagihan::onlyTrashed()->find($deletedTagihan->id))->not->toBeNull();
+});

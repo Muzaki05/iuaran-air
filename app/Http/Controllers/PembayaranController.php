@@ -1,0 +1,560 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Pembayaran;
+use App\Models\PembayaranCorrection;
+use App\Models\Tagihan;
+use App\Models\Warga;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class PembayaranController extends Controller
+{
+    private function isPetugas(): bool
+    {
+        return (auth()->user()?->role ?? null) === 'petugas';
+    }
+
+    private function petugasRt(): ?string
+    {
+        if (! $this->isPetugas()) {
+            return null;
+        }
+
+        $rt = trim((string) (auth()->user()?->rt ?? ''));
+
+        return $rt !== '' ? $rt : null;
+    }
+
+    private function denyPetugasWriteAccess(): void
+    {
+        if ($this->isPetugas()) {
+            abort(403, 'Petugas RT hanya memiliki akses melihat riwayat pembayaran di wilayah RT-nya.');
+        }
+    }
+
+    private function applyRtScopeToPembayaran(Builder $query): Builder
+    {
+        $petugasRt = $this->petugasRt();
+
+        if ($this->isPetugas()) {
+            if (! $petugasRt) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            $query->whereHas('tagihan.warga', function ($q) use ($petugasRt) {
+                $q->where('rt', $petugasRt);
+            });
+        }
+
+        return $query;
+    }
+
+    private function applyRtScopeToTagihan(Builder $query): Builder
+    {
+        $petugasRt = $this->petugasRt();
+
+        if ($this->isPetugas()) {
+            if (! $petugasRt) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            $query->whereHas('warga', function ($q) use ($petugasRt) {
+                $q->where('rt', $petugasRt);
+            });
+        }
+
+        return $query;
+    }
+
+    private function ensurePembayaranAuthorized(Pembayaran $pembayaran): void
+    {
+        $role = auth()->user()?->role;
+
+        if ($role === 'petugas') {
+            $petugasRt = $this->petugasRt();
+            $wargaRt = trim((string) optional(optional($pembayaran->tagihan)->warga)->rt);
+
+            if (! $petugasRt || $wargaRt !== $petugasRt) {
+                abort(403, 'Anda hanya berhak mengakses data pembayaran di wilayah RT Anda.');
+            }
+        }
+
+        if ($role === 'warga') {
+            $warga = auth()->user()?->warga;
+            $tagihanWargaId = $pembayaran->tagihan?->warga_id;
+
+            if (! $warga || (string) $warga->id !== (string) $tagihanWargaId) {
+                abort(403, 'Anda hanya dapat melihat riwayat pembayaran milik Anda.');
+            }
+        }
+    }
+
+    public function index(Request $request)
+    {
+        $search = $request->input('search');
+        $metode = $request->input('metode');
+        $status = $request->input('status');
+        $petugasRt = $this->petugasRt();
+
+        $query = Pembayaran::with(['tagihan.warga', 'petugas']);
+        $this->applyRtScopeToPembayaran($query);
+
+        if ($search) {
+            $query->whereHas('tagihan.warga', function ($q) use ($search, $petugasRt) {
+                if ($petugasRt) {
+                    $q->where('rt', $petugasRt);
+                }
+
+                $q->where(function ($sub) use ($search) {
+                    $sub->where('nama_kepala_keluarga', 'like', "%{$search}%")
+                        ->orWhere('nik', 'like', "%{$search}%");
+                });
+            });
+        }
+
+        if ($metode && $metode !== 'Semua Metode') {
+            $query->where(
+                'metode',
+                $metode === 'Tunai' ? 'cash' : 'qris'
+            );
+        }
+
+        if ($status && $status !== 'Semua Status') {
+            $query->where('status', $status);
+        }
+
+        $pembayarans = $query
+            ->latest('waktu_bayar')
+            ->paginate(10)
+            ->withQueryString();
+
+        $statPembayaranQuery = Pembayaran::query();
+        $this->applyRtScopeToPembayaran($statPembayaranQuery);
+
+        $totalTransaksi = (clone $statPembayaranQuery)->count();
+        $totalNominal = (clone $statPembayaranQuery)->sum('jumlah_bayar');
+
+        $pembayaranHariIni = (clone $statPembayaranQuery)->whereDate(
+            'waktu_bayar',
+            today()
+        )->count();
+
+        $tunggakanQuery = Tagihan::whereIn(
+            'status',
+            ['belum_bayar', 'terlambat']
+        );
+        $this->applyRtScopeToTagihan($tunggakanQuery);
+        $totalTunggakan = $tunggakanQuery->count();
+
+        $wargaRt = collect();
+        $tagihanBelumLunas = collect();
+
+        if ($this->isPetugas()) {
+            $wargaRt = Warga::where('status', 'aktif')
+                ->where('rt', $petugasRt)
+                ->orderBy('nama_kepala_keluarga')
+                ->get();
+
+            $tagihanBelumLunas = Tagihan::with('warga')
+                ->whereIn('status', ['belum_bayar', 'terlambat'])
+                ->whereHas('warga', function ($query) use ($petugasRt) {
+                    $query->where('rt', $petugasRt);
+                })
+                ->orderBy('tahun')
+                ->orderBy('bulan')
+                ->get();
+        }
+
+        return view('pembayaran.index', compact(
+            'pembayarans',
+            'totalTransaksi',
+            'totalNominal',
+            'pembayaranHariIni',
+            'totalTunggakan',
+            'petugasRt',
+            'wargaRt',
+            'tagihanBelumLunas'
+        ));
+    }
+
+    public function create()
+    {
+        $this->denyPetugasWriteAccess();
+
+        $tagihans = Tagihan::with('warga')
+            ->whereIn('status', ['belum_bayar', 'terlambat'])
+            ->get();
+
+        return view('pembayaran.create', compact('tagihans'));
+    }
+
+    public function store(Request $request)
+    {
+        $metodeInput = strtolower((string) $request->input(
+            'metode_pembayaran',
+            $request->input('metode', '')
+        ));
+        $metodePembayaran = $metodeInput === 'qris' ? 'QRIS' : 'Tunai';
+        $request->merge([
+            'metode_pembayaran' => $metodePembayaran,
+            'waktu_bayar' => $request->input(
+                'waktu_bayar',
+                $request->input('tanggal_bayar')
+            ),
+        ]);
+
+        $validated = $request->validate([
+            'tagihan_id' => 'required|exists:tagihan,id',
+            'metode_pembayaran' => 'required|in:Tunai,QRIS',
+            'waktu_bayar' => 'nullable|required_if:metode_pembayaran,Tunai|date',
+            'catatan' => 'nullable|string',
+            'keterangan' => 'nullable|string',
+            'warga_id' => $this->isPetugas() ? 'required|exists:warga,id' : 'nullable|exists:warga,id',
+        ]);
+
+        $pembayaran = DB::transaction(function () use ($validated) {
+            $tagihan = Tagihan::whereKey($validated['tagihan_id'])
+                ->with('warga')
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($this->isPetugas()) {
+                $petugasRt = $this->petugasRt();
+                $wargaRt = trim((string) optional($tagihan->warga)->rt);
+
+                if (
+                    ! $petugasRt
+                    || $wargaRt !== $petugasRt
+                    || (string) $tagihan->warga_id !== (string) $validated['warga_id']
+                ) {
+                    throw ValidationException::withMessages([
+                        'tagihan_id' => 'Tagihan tidak sesuai dengan wilayah atau warga yang dipilih.',
+                    ]);
+                }
+            }
+
+            if (in_array($tagihan->status, ['lunas', 'Lunas'], true)) {
+                throw ValidationException::withMessages([
+                    'tagihan_id' => 'Tagihan ini sudah lunas.',
+                ]);
+            }
+
+            $pembayaran = Pembayaran::where('tagihan_id', $tagihan->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($pembayaran?->status === 'berhasil') {
+                throw ValidationException::withMessages([
+                    'tagihan_id' => 'Pembayaran untuk tagihan ini sudah berhasil.',
+                ]);
+            }
+
+            if ($pembayaran?->status === 'pending') {
+                if (
+                    $validated['metode_pembayaran'] !== 'QRIS' ||
+                    $pembayaran->metode !== 'qris'
+                ) {
+                    throw ValidationException::withMessages([
+                        'tagihan_id' => 'Tagihan ini sedang menunggu pembayaran QRIS.',
+                    ]);
+                }
+
+                return $pembayaran;
+            }
+
+            $metode = $validated['metode_pembayaran'] === 'Tunai'
+                ? 'cash'
+                : 'qris';
+
+            $isTunai = $metode === 'cash';
+
+            $pembayaran ??= new Pembayaran;
+
+            $pembayaran->fill([
+                'tagihan_id' => $tagihan->id,
+                'petugas_id' => Auth::id(),
+                'metode' => $metode,
+                'jumlah_bayar' => $tagihan->nominal,
+                'catatan' => $validated['catatan']
+                    ?? $validated['keterangan']
+                    ?? null,
+                'status' => $isTunai ? 'berhasil' : 'pending',
+                'waktu_bayar' => $isTunai
+                    ? ($validated['waktu_bayar'] ?? now())
+                    : null,
+                'midtrans_order_id' => null,
+                'midtrans_transaction_id' => null,
+            ]);
+
+            $pembayaran->save();
+
+            if ($isTunai) {
+                $tagihan->update([
+                    'status' => 'lunas',
+                ]);
+            }
+
+            return $pembayaran;
+        });
+
+        return redirect()
+            ->route('pembayaran.show', $pembayaran)
+            ->with(
+                'success',
+                $pembayaran->status === 'pending'
+                    ? 'Pembayaran QRIS dibuat. Lanjutkan pembayaran melalui Midtrans.'
+                    : 'Pembayaran tunai berhasil dicatat.'
+            );
+    }
+
+    public function show($id)
+    {
+        $pembayaran = Pembayaran::with([
+            'tagihan.warga',
+            'petugas'
+        ])->findOrFail($id);
+
+        $this->ensurePembayaranAuthorized($pembayaran);
+
+        return view('pembayaran.show', compact('pembayaran'));
+    }
+
+    /**
+     * Menghasilkan Snap Token Midtrans
+     * untuk pembayaran online menggunakan QRIS.
+     */
+    public function generateSnapToken(Request $request, $id)
+    {
+        $this->denyPetugasWriteAccess();
+
+        $pembayaran = Pembayaran::with([
+            'tagihan.warga'
+        ])->findOrFail($id);
+
+        if (
+            $pembayaran->metode !== 'qris' ||
+            $pembayaran->status !== 'pending'
+        ) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Tagihan ini tidak menunggu pembayaran QRIS.',
+            ], 422);
+        }
+
+        if (
+            !config('midtrans.server_key') ||
+            !config('midtrans.client_key')
+        ) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Konfigurasi Midtrans belum lengkap.',
+            ], 503);
+        }
+
+        \Midtrans\Config::$serverKey = config('midtrans.server_key');
+        \Midtrans\Config::$isProduction = config('midtrans.is_production');
+        \Midtrans\Config::$isSanitized = true;
+        \Midtrans\Config::$is3ds = true;
+
+        $namaWarga = $pembayaran->tagihan->warga->nama_kepala_keluarga
+            ?? 'Warga Cibuntu';
+
+        $emailWarga = $pembayaran->tagihan->warga->email ?? null;
+
+        $orderId = DB::transaction(function () use ($pembayaran) {
+            $lockedPayment = Pembayaran::whereKey($pembayaran->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $lockedPayment->midtrans_order_id = 'SIPADA-' . $lockedPayment->id . '-' . Str::random(12);
+            $lockedPayment->save();
+
+            return $lockedPayment->midtrans_order_id;
+        });
+
+        $params = [
+            'transaction_details' => [
+                'order_id' => $orderId,
+                'gross_amount' => (int) $pembayaran->jumlah_bayar,
+            ],
+            'enabled_payments' => [
+                'other_qris'
+            ],
+            'customer_details' => [
+                'first_name' => $namaWarga,
+                'email' => $emailWarga ?: 'warga@cibuntu.desa.id',
+            ],
+            'callbacks' => [
+                'finish' => route('pembayaran.show', $pembayaran->id),
+            ],
+        ];
+
+        try {
+            $snapToken = \Midtrans\Snap::getSnapToken($params);
+
+            return response()->json([
+                'status' => 'success',
+                'snapToken' => $snapToken,
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('Midtrans Snap token request failed.', [
+                'pembayaran_id' => $pembayaran->id,
+                'order_id' => $orderId,
+                'error' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Midtrans gagal membuat token pembayaran.',
+            ], 502);
+        }
+    }
+
+    public function destroy($id)
+    {
+        abort_unless(
+            (auth()->user()?->role ?? null) === 'admin',
+            403,
+            'Hanya admin yang dapat menghapus transaksi pembayaran.'
+        );
+
+        $result = DB::transaction(function () use ($id) {
+            $pembayaran = Pembayaran::whereKey($id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (in_array(strtolower((string) $pembayaran->status), ['berhasil', 'lunas'], true)) {
+                return 'berhasil';
+            }
+
+            if ($pembayaran->tagihan) {
+                $pembayaran->tagihan->update([
+                    'status' => 'belum_bayar',
+                ]);
+            }
+
+            $pembayaran->delete();
+
+            return 'deleted';
+        });
+
+        if ($result === 'berhasil') {
+            return redirect()
+                ->route('pembayaran.index')
+                ->with(
+                    'error',
+                    'Transaksi pembayaran berhasil tidak dapat dihapus karena merupakan bukti pembayaran warga.'
+                );
+        }
+
+        return redirect()
+            ->route('pembayaran.index')
+            ->with(
+                'success',
+                'Data transaksi pembayaran yang belum berhasil dipindahkan dari riwayat aktif.'
+            );
+    }
+
+    public function koreksi(Request $request, $id)
+    {
+        abort_unless(
+            (auth()->user()?->role ?? null) === 'admin',
+            403,
+            'Hanya admin yang dapat melakukan koreksi transaksi.'
+        );
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:1000'],
+            'correction_note' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        DB::transaction(function () use ($id, $validated) {
+            $pembayaran = Pembayaran::with(['tagihan.warga', 'petugas'])
+                ->whereKey($id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($pembayaran->metode !== 'cash') {
+                throw ValidationException::withMessages([
+                    'reason' => 'Transaksi QRIS hanya dapat dikoreksi melalui mekanisme Midtrans/refund yang valid.',
+                ]);
+            }
+
+            $statusBefore = (string) $pembayaran->status;
+            $statusAfter = $statusBefore;
+
+            $pembayaranCorrection = PembayaranCorrection::create([
+                'pembayaran_id' => $pembayaran->id,
+                'corrected_by' => auth()->id(),
+                'original_snapshot' => [
+                    'pembayaran_id' => $pembayaran->id,
+                    'tagihan_id' => $pembayaran->tagihan_id,
+                    'petugas_id' => $pembayaran->petugas_id,
+                    'metode' => $pembayaran->metode,
+                    'jumlah_bayar' => $pembayaran->jumlah_bayar,
+                    'bukti_foto' => $pembayaran->bukti_foto,
+                    'catatan' => $pembayaran->catatan,
+                    'status' => $statusBefore,
+                    'waktu_bayar' => $pembayaran->waktu_bayar?->format('Y-m-d H:i:s'),
+                    'midtrans_order_id' => $pembayaran->midtrans_order_id,
+                    'midtrans_transaction_id' => $pembayaran->midtrans_transaction_id,
+                ],
+                'status_before' => $statusBefore,
+                'status_after' => $statusAfter,
+                'reason' => trim($validated['reason']),
+                'correction_note' => isset($validated['correction_note'])
+                    ? trim($validated['correction_note'])
+                    : null,
+                'corrected_at' => now(),
+            ]);
+
+            $catatanKoreksi = 'Koreksi transaksi oleh ' . auth()->user()->name
+                . ' pada ' . now()->format('d-m-Y H:i')
+                . ': ' . trim($validated['reason']);
+            $catatanAwal = trim((string) $pembayaran->catatan);
+            $pembayaran->update([
+                'catatan' => $catatanAwal !== ''
+                    ? $catatanAwal . "\n" . $catatanKoreksi
+                    : $catatanKoreksi,
+            ]);
+
+            if ($statusBefore === 'berhasil' && $pembayaran->tagihan) {
+                $pembayaran->tagihan->update([
+                    'status' => 'lunas',
+                ]);
+            }
+
+            return $pembayaranCorrection;
+        });
+
+        return redirect()
+            ->route('pembayaran.index')
+            ->with('success', 'Koreksi transaksi tunai berhasil dicatat. Data transaksi asli tetap tersimpan.');
+    }
+
+    public function koreksiIndex()
+    {
+        abort_unless(
+            (auth()->user()?->role ?? null) === 'admin',
+            403,
+            'Hanya admin yang dapat melihat riwayat koreksi.'
+        );
+
+        $koreksis = PembayaranCorrection::with([
+            'pembayaran.tagihan.warga',
+            'correctedBy',
+        ])
+            ->latest('corrected_at')
+            ->latest('id')
+            ->paginate(10);
+
+        return view('pembayaran.koreksi', compact('koreksis'));
+    }
+}

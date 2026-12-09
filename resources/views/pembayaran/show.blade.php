@@ -573,6 +573,37 @@
 <script src="{{ config('midtrans.is_production') ? 'https://app.midtrans.com/snap/snap.js' : 'https://app.sandbox.midtrans.com/snap/snap.js' }}" data-client-key="{{ config('midtrans.client_key') }}"></script>
 
 <script>
+    // Tanyakan status ke Midtrans lewat server, lalu muat ulang jika sudah berubah.
+    function syncStatusPembayaran(pembayaranId, reloadIfChanged = true) {
+        return fetch(`/pembayaran/${pembayaranId}/sync-status`, {
+            method: 'POST',
+            headers: {
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': '{{ csrf_token() }}'
+            }
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (reloadIfChanged && data.status && data.status !== 'pending') {
+                location.reload();
+            }
+            return data;
+        })
+        .catch(() => null);
+    }
+
+    @if($pembayaran->metode === 'qris' && $pembayaran->status === 'pending' && $pembayaran->midtrans_order_id)
+    // Pembayaran masih pending: cek ke Midtrans saat halaman dibuka, lalu tiap 5 detik.
+    (function () {
+        let tries = 0;
+        const timer = setInterval(() => {
+            if (++tries > 24) { clearInterval(timer); return; }
+            syncStatusPembayaran({{ $pembayaran->id }});
+        }, 5000);
+        syncStatusPembayaran({{ $pembayaran->id }});
+    })();
+    @endif
+
     // Fungsi untuk Memanggil Midtrans Snap Pop-up (QRIS / Online Payment)
     function bayarViaMidtrans(pembayaranId) {
         fetch(`/pembayaran/${pembayaranId}/snap-token`, {
@@ -593,18 +624,16 @@
             if (data.status === 'success') {
                 window.snap.pay(data.snapToken, {
                     onSuccess: function(result){
-                        alert("Midtrans menerima pembayaran. Status akan diperbarui setelah notifikasi pembayaran terverifikasi.");
-                        setTimeout(() => location.reload(), 2000);
+                        syncStatusPembayaran(pembayaranId, false).finally(() => location.reload());
                     },
                     onPending: function(result){
-                        alert("Silakan selesaikan pembayaran QRIS Anda.");
-                        location.reload();
+                        syncStatusPembayaran(pembayaranId, false).finally(() => location.reload());
                     },
                     onError: function(result){
                         alert("Pembayaran Gagal!");
                     },
                     onClose: function(){
-                        alert('Anda menutup popup pembayaran.');
+                        syncStatusPembayaran(pembayaranId);
                     }
                 });
             } else {

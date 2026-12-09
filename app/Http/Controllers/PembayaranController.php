@@ -327,6 +327,76 @@ class PembayaranController extends Controller
     }
 
     /**
+     * Sinkronkan status pembayaran QRIS langsung ke Midtrans.
+     * Dipakai setelah popup Snap selesai, sebagai cadangan jika
+     * notifikasi webhook belum/tidak sampai.
+     */
+    public function syncMidtransStatus($id)
+    {
+        $pembayaran = Pembayaran::with('tagihan')->findOrFail($id);
+
+        $this->ensurePembayaranAuthorized($pembayaran);
+
+        if (
+            $pembayaran->metode !== 'qris'
+            || ! $pembayaran->midtrans_order_id
+            || ! config('midtrans.server_key')
+        ) {
+            return response()->json(['status' => $pembayaran->status]);
+        }
+
+        if ($pembayaran->status !== 'pending') {
+            return response()->json(['status' => $pembayaran->status]);
+        }
+
+        \Midtrans\Config::$serverKey = config('midtrans.server_key');
+        \Midtrans\Config::$isProduction = config('midtrans.is_production');
+
+        try {
+            $remote = (object) (array) \Midtrans\Transaction::status($pembayaran->midtrans_order_id);
+        } catch (\Throwable $e) {
+            Log::warning('Midtrans status check failed.', [
+                'pembayaran_id' => $pembayaran->id,
+                'order_id' => $pembayaran->midtrans_order_id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return response()->json(['status' => $pembayaran->status]);
+        }
+
+        $transactionStatus = $remote->transaction_status ?? null;
+        $fraudStatus = $remote->fraud_status ?? null;
+        $grossAmount = (float) ($remote->gross_amount ?? 0);
+
+        DB::transaction(function () use ($pembayaran, $remote, $transactionStatus, $fraudStatus, $grossAmount) {
+            $locked = Pembayaran::with('tagihan')->whereKey($pembayaran->id)->lockForUpdate()->first();
+
+            if ($locked->status !== 'pending') {
+                return;
+            }
+
+            $settled = $transactionStatus === 'settlement'
+                || ($transactionStatus === 'capture' && $fraudStatus === 'accept');
+
+            if ($settled && $grossAmount === (float) $locked->jumlah_bayar) {
+                $locked->update([
+                    'status' => 'berhasil',
+                    'waktu_bayar' => now(),
+                    'midtrans_transaction_id' => $remote->transaction_id ?? null,
+                ]);
+                $locked->tagihan->update(['status' => 'lunas']);
+            } elseif (in_array($transactionStatus, ['deny', 'cancel', 'expire', 'failure'], true)) {
+                $locked->update([
+                    'status' => 'gagal',
+                    'midtrans_transaction_id' => $remote->transaction_id ?? null,
+                ]);
+            }
+        });
+
+        return response()->json(['status' => $pembayaran->fresh()->status]);
+    }
+
+    /**
      * Menghasilkan Snap Token Midtrans
      * untuk pembayaran online menggunakan QRIS.
      */

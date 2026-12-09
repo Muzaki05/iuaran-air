@@ -40,7 +40,7 @@
             <div>
                 <dt style="font-size: 0.8rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em;">Status</dt>
                 <dd style="margin: 0.2rem 0 0;">
-                    <span class="status-badge {{ $warga->status === 'aktif' ? 'status-badge--active' : 'status-badge--inactive' }}">{{ ucfirst($warga->status ?? '-') }}</span>
+                    <span class="status-badge {{ $warga->status === 'aktif' ? 'status-badge--active' : 'status-badge--inactive' }}">{{ ucfirst(str_replace('_', ' ', $warga->status ?? '-')) }}</span>
                 </dd>
             </div>
         </dl>

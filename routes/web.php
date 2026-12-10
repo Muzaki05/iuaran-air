@@ -60,6 +60,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/pembayaran/{id}/koreksi', [PembayaranController::class, 'koreksi'])->name('pembayaran.koreksi');
     });
 
+    Route::get('/pembayaran/export', [PembayaranController::class, 'export'])->name('pembayaran.export');
     Route::resource('pembayaran', PembayaranController::class);
 
     // Rute untuk mengambil Snap Token Midtrans (QRIS / Online Payment)

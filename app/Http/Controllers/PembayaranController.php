@@ -13,6 +13,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class PembayaranController extends Controller
 {
@@ -116,17 +120,13 @@ class PembayaranController extends Controller
         }
     }
 
-    public function index(Request $request)
+    private function filteredPembayaranQuery(Request $request): Builder
     {
-        $search = $request->input('search');
-        $metode = $request->input('metode');
-        $status = $request->input('status');
         $petugasRt = $this->petugasRt();
-
         $query = Pembayaran::with(['tagihan.warga', 'petugas']);
         $this->applyRtScopeToPembayaran($query);
 
-        if ($search) {
+        if ($search = $request->input('search')) {
             $query->whereHas('tagihan.warga', function ($q) use ($search, $petugasRt) {
                 if ($petugasRt) {
                     $q->where('rt', $petugasRt);
@@ -139,18 +139,24 @@ class PembayaranController extends Controller
             });
         }
 
+        $metode = $request->input('metode');
         if ($metode && $metode !== 'Semua Metode') {
-            $query->where(
-                'metode',
-                $metode === 'Tunai' ? 'cash' : 'qris'
-            );
+            $query->where('metode', $metode === 'Tunai' ? 'cash' : 'qris');
         }
 
-        if ($status && $status !== 'Semua Status') {
-            $query->where('status', $status);
+        $status = strtolower((string) $request->input('status'));
+        if ($status && $status !== 'semua status') {
+            $query->where('status', $status === 'lunas' ? 'berhasil' : $status);
         }
 
-        $pembayarans = $query
+        return $query;
+    }
+
+    public function index(Request $request)
+    {
+        $petugasRt = $this->petugasRt();
+
+        $pembayarans = $this->filteredPembayaranQuery($request)
             ->latest('waktu_bayar')
             ->paginate(10)
             ->withQueryString();
@@ -202,6 +208,84 @@ class PembayaranController extends Controller
             'wargaRt',
             'tagihanBelumLunas'
         ));
+    }
+
+    public function export(Request $request)
+    {
+        $pembayarans = $this->filteredPembayaranQuery($request)
+            ->latest('waktu_bayar')
+            ->get();
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Riwayat Pembayaran');
+        $sheet->fromArray([[
+            'No',
+            'Nama Kepala Keluarga',
+            'NIK',
+            'RT',
+            'Periode',
+            'Nominal (Rp)',
+            'Metode',
+            'Waktu Pembayaran',
+            'Status',
+        ]], null, 'A1');
+
+        foreach ($pembayarans as $index => $pembayaran) {
+            $warga = $pembayaran->tagihan?->warga;
+            $tagihan = $pembayaran->tagihan;
+            $row = $index + 2;
+            $sheet->fromArray([[
+                $index + 1,
+                $warga?->nama_kepala_keluarga ?? '-',
+                $warga?->nik ?? '-',
+                $warga?->rt ?? '-',
+                $tagihan ? $tagihan->bulan_label.' '.$tagihan->tahun : '-',
+                (float) $pembayaran->jumlah_bayar,
+                $pembayaran->metode === 'cash' ? 'Tunai' : 'QRIS',
+                $pembayaran->waktu_bayar?->format('d-m-Y H:i') ?? '-',
+                match ($pembayaran->status) {
+                    'berhasil' => 'Lunas',
+                    'pending' => 'Pending',
+                    'gagal' => 'Gagal',
+                    default => ucfirst((string) $pembayaran->status),
+                },
+            ]], null, 'A'.$row);
+            $sheet->setCellValueExplicit('C'.$row, $warga?->nik ?? '-', DataType::TYPE_STRING);
+        }
+
+        $lastRow = max(1, $pembayarans->count() + 1);
+        $sheet->getStyle('A1:I1')->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
+        $sheet->getStyle('A1:I1')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('1D4ED8');
+        $sheet->getStyle('F2:F'.$lastRow)->getNumberFormat()->setFormatCode('#,##0');
+        foreach ([
+            'A' => 8,
+            'B' => 28,
+            'C' => 20,
+            'D' => 10,
+            'E' => 22,
+            'F' => 18,
+            'G' => 14,
+            'H' => 22,
+            'I' => 14,
+        ] as $column => $width) {
+            $sheet->getColumnDimension($column)->setWidth($width);
+        }
+        $sheet->freezePane('A2');
+        $sheet->setAutoFilter('A1:I'.$lastRow);
+
+        $rt = $this->petugasRt();
+        $filename = 'riwayat-pembayaran'.($rt ? '-rt-'.$rt : '').'-'.now()->format('Ymd-His').'.xlsx';
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            try {
+                (new Xlsx($spreadsheet))->save('php://output');
+            } finally {
+                $spreadsheet->disconnectWorksheets();
+            }
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
     }
 
     public function create()

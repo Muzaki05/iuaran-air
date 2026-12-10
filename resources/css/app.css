@@ -711,6 +711,32 @@ body.role-warga #pembayaran-page .warga-mobile-payment-list {
         font-weight: 700;
     }
 
+    body.role-warga .warga-mobile-bill-actions {
+        display: flex;
+        gap: 0.55rem;
+    }
+
+    body.role-warga .warga-mobile-bill-actions > a,
+    body.role-warga .warga-mobile-bill-actions > button {
+        flex: 1 1 0;
+        min-height: 42px;
+    }
+
+    body.role-warga .warga-mobile-bill-pay {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.4rem;
+        padding: 0.45rem 0.8rem;
+        border: 1px solid #1d4ed8;
+        border-radius: 0.65rem;
+        background: #1d4ed8;
+        color: #fff;
+        font-size: 0.82rem;
+        font-weight: 700;
+        text-decoration: none;
+    }
+
     body.role-warga .warga-mobile-empty {
         padding: 1.1rem 0.5rem;
         color: #64748b;

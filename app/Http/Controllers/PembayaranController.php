@@ -317,7 +317,9 @@ class PembayaranController extends Controller
 
         $validated = $request->validate([
             'tagihan_id' => 'required|exists:tagihan,id',
-            'metode_pembayaran' => 'required|in:Tunai,QRIS',
+            'metode_pembayaran' => $this->isWarga()
+                ? 'required|in:QRIS'
+                : 'required|in:Tunai,QRIS',
             'waktu_bayar' => 'nullable|required_if:metode_pembayaran,Tunai|date',
             'catatan' => 'nullable|string',
             'keterangan' => 'nullable|string',
@@ -516,11 +518,11 @@ class PembayaranController extends Controller
      */
     public function generateSnapToken(Request $request, $id)
     {
-        $this->denyPetugasWriteAccess();
-
         $pembayaran = Pembayaran::with([
             'tagihan.warga'
         ])->findOrFail($id);
+
+        $this->ensurePembayaranAuthorized($pembayaran);
 
         if (
             $pembayaran->metode !== 'qris' ||

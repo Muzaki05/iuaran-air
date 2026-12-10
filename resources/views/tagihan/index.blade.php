@@ -312,6 +312,14 @@
     .btn-detail-pill:hover {
         background: #dbeafe;
     }
+    .tagihan-page__pay-action {
+        background: #eff6ff;
+        color: #1d4ed8;
+        border-color: #bfdbfe;
+    }
+    .tagihan-page__pay-action:hover {
+        background: #dbeafe;
+    }
 
     .tagihan-page__actions {
         display: inline-flex;
@@ -951,7 +959,13 @@
                                     </span>
                                 </td>
                                 <td style="text-align: center;">
-                                    <button type="button" class="btn-detail-pill" onclick="openDetailModal({
+                                                    <div class="tagihan-page__actions">
+                                                    @if (! $isLunas)
+                                                        <a href="{{ route('pembayaran.index', ['warga_id' => $item->warga_id, 'tagihan_id' => $item->id]) }}" class="btn-detail-pill tagihan-page__pay-action">
+                                                            <i class="fa-solid fa-money-bill-wave"></i> Catat Bayar
+                                                        </a>
+                                                    @endif
+                                                    <button type="button" class="btn-detail-pill" onclick="openDetailModal({
                                         nama: '{{ addslashes($item->warga->nama_kepala_keluarga ?? '-') }}',
                                         nik: '{{ addslashes($item->warga->nik ?? '-') }}',
                                         rt: '{{ addslashes($item->warga->rt ?? '-') }}',
@@ -968,6 +982,7 @@
                                     })">
                                         <i class="fa-regular fa-eye"></i> Detail
                                     </button>
+                                    </div>
                                 </td>
                             </tr>
                         @empty
@@ -1051,6 +1066,12 @@
                                     <span class="badge {{ $statusClass }}">{{ $statusLabel }}</span>
                                 </td>
                                 <td style="text-align: center;">
+                                    <div class="tagihan-page__actions">
+                                    @if (! $isLunas)
+                                        <a href="{{ route('pembayaran.create', ['tagihan_id' => $item->id]) }}" class="btn-detail-pill tagihan-page__pay-action">
+                                            <i class="fa-solid fa-credit-card"></i> Bayar
+                                        </a>
+                                    @endif
                                     <button type="button" class="btn-detail-pill" onclick="openDetailModal({
                                         nama: '{{ addslashes($item->warga->nama_kepala_keluarga ?? (auth()->user()?->name ?? '-')) }}',
                                         nik: '{{ addslashes($item->warga->nik ?? '-') }}',
@@ -1068,6 +1089,7 @@
                                     })">
                                         <i class="fa-regular fa-eye"></i> Detail
                                     </button>
+                                    </div>
                                 </td>
                             </tr>
                         @empty
@@ -1125,9 +1147,16 @@
                                 <strong>{{ $jatuhTempoLabel }}</strong>
                             </div>
                         </div>
-                        <button type="button" class="warga-mobile-bill-detail" onclick='openDetailModal(@json($detailData))'>
-                            <i class="fa-regular fa-eye"></i> Detail
-                        </button>
+                        <div class="warga-mobile-bill-actions">
+                            @unless ($isLunas)
+                                <a href="{{ route('pembayaran.create', ['tagihan_id' => $item->id]) }}" class="warga-mobile-bill-pay">
+                                    <i class="fa-solid fa-credit-card"></i> Bayar
+                                </a>
+                            @endunless
+                            <button type="button" class="warga-mobile-bill-detail" onclick='openDetailModal(@json($detailData))'>
+                                <i class="fa-regular fa-eye"></i> Detail
+                            </button>
+                        </div>
                     </article>
                 @empty
                     <div class="warga-mobile-empty">Belum ada data tagihan untuk akun Anda.</div>

@@ -11,6 +11,8 @@
     $isWarga = $roleLower === 'warga';
     $rtPetugas = $petugasRt ?? trim((string) ($user?->rt ?? ''));
     $rtDisplay = $rtPetugas !== '' ? $rtPetugas : '01';
+    $selectedWargaId = old('warga_id', request('warga_id', ''));
+    $selectedTagihanId = old('tagihan_id', request('tagihan_id', ''));
 
     $listRiwayat = $pembayarans ?? collect();
     $isPaginated = is_object($listRiwayat) && method_exists($listRiwayat, 'firstItem');
@@ -1218,7 +1220,7 @@
                             <select id="manual-warga" name="warga_id" class="petugas-control" required onchange="filterTagihanPetugas(this.value)">
                                 <option value="">Pilih Warga...</option>
                                 @foreach ($daftarWargaRt as $w)
-                                    <option value="{{ $w->id }}" @selected((string) old('warga_id') === (string) $w->id)>
+                                    <option value="{{ $w->id }}" @selected((string) $selectedWargaId === (string) $w->id)>
                                         {{ $w->nama_kepala_keluarga }}
                                     </option>
                                 @endforeach
@@ -2059,7 +2061,7 @@
     }
 
     const tagihanPetugasList = @json($tagihanOptions);
-    const oldTagihanPetugasId = @json((string) old('tagihan_id', ''));
+    const oldTagihanPetugasId = @json((string) $selectedTagihanId);
 
     function filterTagihanPetugas(wargaId, selectedTagihanId = '') {
         const selectEl = document.getElementById('manual-tagihan');

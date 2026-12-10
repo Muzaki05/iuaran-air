@@ -3,6 +3,10 @@
 @section('title', 'Tambah Pembayaran')
 
 @section('content')
+@php
+    $isWarga = auth()->user()?->role === 'warga';
+    $selectedTagihanId = old('tagihan_id', request('tagihan_id'));
+@endphp
 <style>
     /* CSS khusus halaman Create Pembayaran */
     #pembayaran-create-page {
@@ -200,7 +204,7 @@
                         <select name="tagihan_id" id="tagihan_id" class="form-control" required>
                             <option value="">-- Pilih Tagihan Belum Bayar --</option>
                             @foreach($tagihans ?? [] as $tagihan)
-                                <option value="{{ $tagihan->id }}" data-nominal="{{ $tagihan->nominal }}">
+                                <option value="{{ $tagihan->id }}" data-nominal="{{ $tagihan->nominal }}" @selected((string) $selectedTagihanId === (string) $tagihan->id)>
                                     {{ $tagihan->warga->nama_kepala_keluarga ?? 'Warga' }} - Periode: {{ $tagihan->bulan_label }} {{ $tagihan->tahun }} (Rp {{ number_format($tagihan->nominal, 0, ',', '.') }})
                                 </option>
                             @endforeach
@@ -223,8 +227,10 @@
                     <div class="form-group">
                         <label for="metode_pembayaran">Metode Pembayaran</label>
                         <select name="metode_pembayaran" id="metode_pembayaran" class="form-control" required>
-                            <option value="Tunai">Tunai</option>
-                            <option value="QRIS">QRIS (Midtrans)</option>
+                            @unless ($isWarga)
+                                <option value="Tunai">Tunai</option>
+                            @endunless
+                            <option value="QRIS" @selected($isWarga || old('metode_pembayaran') === 'QRIS')>QRIS (Midtrans)</option>
                         </select>
                     </div>
 
@@ -256,7 +262,8 @@
 </div>
 
 <script>
-    document.getElementById('tagihan_id').addEventListener('change', function() {
+    var tagihanSelect = document.getElementById('tagihan_id');
+    tagihanSelect.addEventListener('change', function() {
         var selectedOption = this.options[this.selectedIndex];
         var nominal = selectedOption.getAttribute('data-nominal');
         if (nominal) {
@@ -265,8 +272,10 @@
             document.getElementById('jumlah_bayar').value = '';
         }
     });
+    tagihanSelect.dispatchEvent(new Event('change'));
 
-    document.getElementById('metode_pembayaran').addEventListener('change', function() {
+    var metodeSelect = document.getElementById('metode_pembayaran');
+    metodeSelect.addEventListener('change', function() {
         var panelQris = document.getElementById('panel-qris');
         var btnSubmit = document.getElementById('btn-submit-action');
         
@@ -278,5 +287,6 @@
             btnSubmit.innerText = 'Simpan Pembayaran';
         }
     });
+    metodeSelect.dispatchEvent(new Event('change'));
 </script>
 @endsection

@@ -638,7 +638,7 @@
 
             <div style="margin-top: 1rem; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 0.7rem 1rem; border-radius: 0.65rem; font-size: 0.84rem; display: flex; align-items: center; gap: 0.6rem;">
                 <i class="fa-solid fa-circle-info"></i>
-                <span>Password awal acak ditampilkan setelah akun dibuat. Simpan atau unduh kredensial saat itu karena password tidak dapat dilihat kembali dan wajib diganti setelah login.</span>
+                <span>Password lama tidak dapat ditampilkan kembali. Untuk akun yang sudah ada, pilih <strong>Ubah sandi</strong>; sandi baru bisa dilihat setelah berhasil disimpan.</span>
             </div>
 
             <div style="margin-top: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; background: #f8fafc; border: 1px solid #e2e8f0; padding: 0.75rem 1rem; border-radius: 0.75rem;">
@@ -674,6 +674,7 @@
                             <th style="padding: 0.65rem 0.85rem;">Nama Kepala Keluarga</th>
                             <th style="padding: 0.65rem 0.85rem;">Email</th>
                             <th style="padding: 0.65rem 0.85rem;">Status Akun</th>
+                            <th style="padding: 0.65rem 0.85rem;">Sandi</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -681,6 +682,11 @@
                             @php
                                 $mwHasAcc = (bool) ($mw->punya_akun ?? false);
                                 $mwEmail = $mw->akun_email ?? ($mw->email ?? '-');
+                                $mwAccountPayload = [
+                                    'id' => $mw->id,
+                                    'nama' => $mw->nama_kepala_keluarga,
+                                    'email' => $mwEmail,
+                                ];
                             @endphp
                             <tr style="border-bottom: 1px solid #f1f5f9;">
                                 <td style="padding: 0.6rem 0.85rem;">
@@ -703,10 +709,19 @@
                                         </span>
                                     @endif
                                 </td>
+                                <td style="padding: 0.6rem 0.85rem;">
+                                    @if ($mwHasAcc)
+                                        <button type="button" onclick='openUbahSandiModal(@json($mwAccountPayload))' style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 0.35rem 0.65rem; border-radius: 0.45rem; font-size: 0.78rem; font-weight: 600; cursor: pointer; white-space: nowrap;">
+                                            <i class="fa-solid fa-key"></i> Ubah sandi
+                                        </button>
+                                    @else
+                                        <span style="color: #94a3b8;">-</span>
+                                    @endif
+                                </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="5" style="padding: 1rem; text-align: center; color: #64748b;">
+                                <td colspan="6" style="padding: 1rem; text-align: center; color: #64748b;">
                                     Belum ada data warga untuk dipilih.
                                 </td>
                             </tr>
@@ -752,6 +767,43 @@
         </div>
     </div>
 
+    <div id="ubahSandiModal" onclick="if(event.target === this) closeUbahSandiModal()" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 1700; align-items: center; justify-content: center; padding: 1rem;">
+        <div style="background: #ffffff; border-radius: 1rem; width: 100%; max-width: 460px; box-shadow: 0 24px 48px rgba(15, 23, 42, 0.25); overflow: hidden;">
+            <div style="padding: 1.1rem 1.35rem; background: #eff6ff; border-bottom: 1px solid #bfdbfe; display: flex; align-items: center; justify-content: space-between;">
+                <div>
+                    <h3 style="margin: 0; color: #1e3a8a; font-size: 1.05rem;">Ubah Sandi Akun</h3>
+                    <p id="ubahSandiNama" style="margin: 0.2rem 0 0; color: #475569; font-size: 0.82rem;">-</p>
+                </div>
+                <button type="button" onclick="closeUbahSandiModal()" aria-label="Tutup" style="background: transparent; border: 0; color: #64748b; font-size: 1.1rem; cursor: pointer;">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form onsubmit="submitUbahSandi(event)" style="padding: 1.25rem 1.35rem;">
+                <div style="margin-bottom: 1rem;">
+                    <label for="ubahSandiEmail" style="display: block; margin-bottom: 0.35rem; color: #475569; font-size: 0.82rem; font-weight: 600;">Email akun</label>
+                    <input id="ubahSandiEmail" type="email" readonly style="width: 100%; padding: 0.65rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 0.5rem; background: #f8fafc; color: #334155;">
+                </div>
+                <div style="margin-bottom: 1rem;">
+                    <label for="ubahSandiPassword" style="display: block; margin-bottom: 0.35rem; color: #475569; font-size: 0.82rem; font-weight: 600;">Sandi baru (minimal 8 karakter)</label>
+                    <div style="display: flex; gap: 0.5rem;">
+                        <input id="ubahSandiPassword" type="password" minlength="8" autocomplete="new-password" required style="width: 100%; min-width: 0; padding: 0.65rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 0.5rem;">
+                        <button id="ubahSandiVisibility" type="button" onclick="toggleUbahSandiVisibility()" style="flex: 0 0 auto; padding: 0.55rem 0.7rem; border: 1px solid #cbd5e1; border-radius: 0.5rem; background: #ffffff; color: #334155; cursor: pointer;">Lihat</button>
+                    </div>
+                </div>
+                <div style="margin-bottom: 1rem;">
+                    <label for="ubahSandiConfirmation" style="display: block; margin-bottom: 0.35rem; color: #475569; font-size: 0.82rem; font-weight: 600;">Ulangi sandi baru</label>
+                    <input id="ubahSandiConfirmation" type="password" minlength="8" autocomplete="new-password" required style="width: 100%; padding: 0.65rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 0.5rem;">
+                </div>
+                <p id="ubahSandiStatus" role="status" style="display: none; margin: 0 0 1rem; font-size: 0.82rem;"></p>
+                <div style="display: flex; justify-content: flex-end; gap: 0.6rem;">
+                    <button type="button" onclick="closeUbahSandiModal()" style="padding: 0.6rem 0.9rem; border: 1px solid #cbd5e1; border-radius: 0.5rem; background: #ffffff; color: #334155; font-weight: 600; cursor: pointer;">Batal</button>
+                    <button id="ubahSandiSubmit" type="submit" style="padding: 0.6rem 0.95rem; border: 0; border-radius: 0.5rem; background: #2563eb; color: #ffffff; font-weight: 600; cursor: pointer;">Simpan sandi baru</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <form id="exportKredensialForm" action="{{ route('warga.export-kredensial') }}" method="POST" style="display: none;">
         @csrf
         <input type="hidden" name="credentials" id="exportCredentialsInput">
@@ -759,6 +811,7 @@
 
     <script>
         let dataWargaTerpilihTunggal = null;
+        let wargaSandiAktif = null;
         let passwordHasilTunggal = '';
         let daftarKredensialMassal = [];
         let perluReloadHalaman = false;
@@ -891,6 +944,88 @@
             if (perluReloadHalaman) {
                 perluReloadHalaman = false;
                 window.location.reload();
+            }
+        }
+
+        function openUbahSandiModal(warga) {
+            wargaSandiAktif = warga;
+            document.getElementById('ubahSandiNama').textContent = warga.nama || '-';
+            document.getElementById('ubahSandiEmail').value = warga.email || '';
+            document.getElementById('ubahSandiPassword').value = '';
+            document.getElementById('ubahSandiConfirmation').value = '';
+            document.getElementById('ubahSandiPassword').type = 'password';
+            document.getElementById('ubahSandiVisibility').textContent = 'Lihat';
+
+            const status = document.getElementById('ubahSandiStatus');
+            status.textContent = '';
+            status.style.display = 'none';
+            document.getElementById('ubahSandiModal').style.display = 'flex';
+        }
+
+        function closeUbahSandiModal() {
+            document.getElementById('ubahSandiModal').style.display = 'none';
+            document.getElementById('ubahSandiPassword').value = '';
+            document.getElementById('ubahSandiConfirmation').value = '';
+            document.getElementById('ubahSandiPassword').type = 'password';
+            document.getElementById('ubahSandiVisibility').textContent = 'Lihat';
+            wargaSandiAktif = null;
+        }
+
+        function toggleUbahSandiVisibility() {
+            const input = document.getElementById('ubahSandiPassword');
+            const isHidden = input.type === 'password';
+            input.type = isHidden ? 'text' : 'password';
+            document.getElementById('ubahSandiVisibility').textContent = isHidden ? 'Sembunyikan' : 'Lihat';
+        }
+
+        async function submitUbahSandi(event) {
+            event.preventDefault();
+
+            if (!wargaSandiAktif || !wargaSandiAktif.id) return;
+
+            const submitButton = document.getElementById('ubahSandiSubmit');
+            const status = document.getElementById('ubahSandiStatus');
+            const password = document.getElementById('ubahSandiPassword').value;
+            const confirmation = document.getElementById('ubahSandiConfirmation').value;
+
+            submitButton.disabled = true;
+            submitButton.textContent = 'Menyimpan...';
+            status.style.display = 'block';
+            status.style.color = '#475569';
+            status.textContent = 'Memperbarui sandi akun...';
+
+            try {
+                const url = @json(url('warga')) + '/' + encodeURIComponent(wargaSandiAktif.id) + '/password';
+                const response = await fetch(url, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': @json(csrf_token())
+                    },
+                    body: JSON.stringify({
+                        password: password,
+                        password_confirmation: confirmation
+                    })
+                });
+                const result = await response.json();
+
+                if (!response.ok || !result.success) {
+                    const validationErrors = Object.values(result.errors || {}).flat();
+                    status.style.color = '#b91c1c';
+                    status.textContent = validationErrors.join(' ') || result.message || 'Sandi gagal diperbarui.';
+                    return;
+                }
+
+                status.style.color = '#166534';
+                status.textContent = result.message + ' Gunakan tombol Lihat untuk memeriksa sandi baru sebelum menutup.';
+                tampilkanToastWarga('Sandi akun berhasil diubah.');
+            } catch (error) {
+                status.style.color = '#b91c1c';
+                status.textContent = 'Terjadi kesalahan jaringan saat mengubah sandi.';
+            } finally {
+                submitButton.disabled = false;
+                submitButton.textContent = 'Simpan sandi baru';
             }
         }
 

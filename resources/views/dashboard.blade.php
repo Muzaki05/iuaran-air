@@ -851,6 +851,17 @@
             </div>
         @elseif ($isWargaRole)
             {{-- ================= DASHBOARD WARGA ================= --}}
+            <div class="warga-mobile-page-heading">
+                <div>
+                    <h2>Dashboard</h2>
+                    <p>Sistem Informasi Penagihan dan Pembayaran Iuran Air Desa Cibuntu</p>
+                </div>
+                <div class="warga-mobile-welcome">
+                    <span>Selamat datang,</span>
+                    <strong>{{ auth()->user()->name }}</strong>
+                </div>
+            </div>
+
             <div class="warga-dash-grid-3">
                 <div class="warga-kpi-card">
                     <div class="warga-kpi-left">
@@ -903,8 +914,12 @@
                             $actTitle = $act->judul ?? ($isPaidAct ? 'Pembayaran berhasil' : 'Tagihan diterbitkan');
                             $actSub = $act->keterangan
                                 ?? ('Tagihan Bulan ' . ($bulanNama[(int) ($act->bulan ?? ($act->tagihan->bulan ?? 0))] ?? ($act->bulan ?? '')) . ' ' . ($act->tahun ?? ($act->tagihan->tahun ?? '')));
+                            $actDatetime = $act->waktu_bayar ?? $act->created_at ?? null;
                             $actTime = $act->waktu_label
-                                ?? optional($act->waktu_bayar ?? ($act->created_at ?? null))->translatedFormat('d M Y &bull; H:i');
+                                ?? ($actDatetime
+                                    ? \Illuminate\Support\Carbon::parse($actDatetime)->translatedFormat('d M Y') . ' • ' .
+                                        \Illuminate\Support\Carbon::parse($actDatetime)->format('H:i')
+                                    : '-');
                             $actNominal = (float) ($act->nominal ?? ($act->jumlah_bayar ?? 0));
                         @endphp
                         <div class="warga-act-item">
@@ -920,7 +935,7 @@
                                 </div>
                             </div>
                             <div class="warga-act-right">
-                                <span class="warga-act-time">{!! $actTime !!}</span>
+                                <span class="warga-act-time">{{ $actTime }}</span>
                                 <span class="warga-amt-pill" style="{{ $isPaidAct ? 'background:#dcfce7; color:#15803d;' : 'background:#eff6ff; color:#2563eb;' }}">
                                     Rp {{ number_format($actNominal, 0, ',', '.') }}
                                 </span>

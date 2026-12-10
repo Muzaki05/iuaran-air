@@ -28,6 +28,9 @@ Route::middleware('auth')->group(function () {
     Route::post('warga/import', [WargaController::class, 'import'])->name('warga.import');
     Route::post('warga/generate-akun', [WargaController::class, 'generateAkun'])->name('warga.generate-akun');
     Route::post('warga/export-kredensial', [WargaController::class, 'exportKredensial'])->name('warga.export-kredensial');
+    Route::put('warga/{warga}/password', [WargaController::class, 'updatePassword'])
+        ->middleware('role:admin')
+        ->name('warga.password.update');
 
     Route::resource('warga', WargaController::class);
 

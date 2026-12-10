@@ -167,9 +167,6 @@
                 <button type="submit" style="background: #2563eb; color: white; border: none; padding: 0.65rem 1.5rem; border-radius: 0.5rem; font-weight: 600; font-size: 0.9rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.5rem;">
                     <i class="fa-solid fa-floppy-disk"></i> Simpan
                 </button>
-                <button type="button" onclick="alert('Fitur Cetak segera hadir!')" style="background: #ffffff; color: #2563eb; border: 1px solid #2563eb; padding: 0.65rem 1.25rem; border-radius: 0.5rem; font-weight: 600; font-size: 0.9rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.5rem;">
-                    <i class="fa-solid fa-print"></i> Cetak Tagihan
-                </button>
                 <button type="button" onclick="alert('Form akan direset!')" style="background: #ffffff; color: #ef4444; border: 1px solid #fecaca; padding: 0.65rem 1.25rem; border-radius: 0.5rem; font-weight: 600; font-size: 0.9rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.5rem;">
                     <i class="fa-solid fa-trash"></i> Hapus
                 </button>

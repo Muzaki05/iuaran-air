@@ -1474,7 +1474,7 @@
             </div>
 
             <div class="warga-history-card">
-                <div class="table-scroll">
+                <div class="table-scroll warga-desktop-payment-table">
                     <table class="warga-table">
                         <thead>
                             <tr>
@@ -1560,6 +1560,86 @@
                             @endforelse
                         </tbody>
                     </table>
+                </div>
+
+                <div class="warga-mobile-payment-list">
+                    @forelse ($listRiwayat as $item)
+                        @php
+                            $st = strtolower((string) ($item->status ?? ''));
+                            $isLunas = in_array($st, ['berhasil', 'lunas', 'settlement', 'paid'], true);
+                            $statusBadgeLabel = $isLunas ? 'Berhasil' : 'Menunggu';
+                            $statusDetailLabel = $isLunas ? 'Lunas' : 'Menunggu';
+                            $metodeRaw = strtolower((string) ($item->metode ?? 'tunai'));
+                            $metodeLabel = $metodeRaw === 'qris' ? 'QRIS' : 'Tunai';
+                            $namaWarga = $item->tagihan->warga->nama_kepala_keluarga ?? ($item->warga->nama_kepala_keluarga ?? ($user->name ?? '-'));
+                            $nikWarga = $item->tagihan->warga->nik ?? ($item->warga->nik ?? '-');
+                            $periodeLabel = trim(($item->tagihan->bulan_label ?? ($item->tagihan->bulan ?? '')) . ' ' . ($item->tagihan->tahun ?? ''));
+                            $periodeLabel = $periodeLabel !== '' ? $periodeLabel : '-';
+                            $tglBayar = $item->waktu_bayar
+                                ? \Illuminate\Support\Carbon::parse($item->waktu_bayar)->translatedFormat('d M Y')
+                                : '-';
+                            $tanggalDetail = $item->waktu_bayar
+                                ? \Illuminate\Support\Carbon::parse($item->waktu_bayar)->translatedFormat('d M Y, H:i') . ' WIB'
+                                : '-';
+                            $noInv = 'INV-' . ($item->waktu_bayar ? date('Ymd', strtotime($item->waktu_bayar)) : date('Ymd')) . '00' . $item->id;
+                            $petugasNama = $item->petugas->name ?? 'Petugas Desa Cibuntu';
+                            $nominalVal = (float) ($item->jumlah_bayar ?? $item->nominal ?? 0);
+                            $nominalFormatted = 'Rp ' . number_format($nominalVal, 0, ',', '.');
+                            $tagihanId = $item->tagihan_id ?? ($item->tagihan->id ?? null);
+
+                            $detailData = [
+                                'nama' => $namaWarga,
+                                'nik' => $nikWarga,
+                                'periode' => $periodeLabel,
+                                'nominal' => $nominalFormatted,
+                                'metode' => $metodeLabel,
+                                'tanggal' => $tanggalDetail,
+                                'petugas' => $petugasNama,
+                                'status_label' => $statusDetailLabel,
+                                'is_lunas' => $isLunas,
+                                'no_inv' => $noInv,
+                            ];
+                        @endphp
+                        <article class="warga-mobile-payment-card">
+                            <div class="warga-mobile-payment-head">
+                                <div>
+                                    <div class="warga-mobile-payment-label">Periode tagihan</div>
+                                    <div class="warga-mobile-payment-value">{{ $periodeLabel }}</div>
+                                </div>
+                                <span class="{{ $isLunas ? 'warga-badge-berhasil' : 'warga-badge-menunggu' }}">
+                                    {{ $statusBadgeLabel }}
+                                </span>
+                            </div>
+                            <div class="warga-mobile-payment-row">
+                                <span class="warga-mobile-payment-label">Tanggal bayar</span>
+                                <strong class="warga-mobile-payment-value">{{ $tglBayar }}</strong>
+                            </div>
+                            <div class="warga-mobile-payment-row">
+                                <span class="warga-mobile-payment-label">Jumlah</span>
+                                <strong class="warga-mobile-payment-amount">{{ $nominalFormatted }}</strong>
+                            </div>
+                            <div class="warga-mobile-payment-row">
+                                <span class="warga-mobile-payment-label">Metode</span>
+                                <strong class="warga-mobile-payment-value">{{ $metodeLabel }}</strong>
+                            </div>
+                            <div class="warga-mobile-payment-actions">
+                                @unless ($isLunas)
+                                    <button
+                                        type="button"
+                                        class="warga-btn-bayar"
+                                        onclick="bayarTagihanWarga({{ $item->id }}, {{ $tagihanId ? $tagihanId : 'null' }})"
+                                    >
+                                        <i class="fa-regular fa-credit-card"></i> Bayar
+                                    </button>
+                                @endunless
+                                <button type="button" class="warga-btn-detail" onclick='openDetailModal(@json($detailData))'>
+                                    <i class="fa-regular fa-eye"></i> Detail
+                                </button>
+                            </div>
+                        </article>
+                    @empty
+                        <div class="warga-mobile-empty">Belum ada riwayat pembayaran yang tercatat.</div>
+                    @endforelse
                 </div>
 
                 <div class="warga-footer">

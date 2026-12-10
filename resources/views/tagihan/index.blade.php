@@ -572,6 +572,15 @@
 </style>
 
 <div class="tagihan-page">
+    @if ($isWarga)
+        <div class="warga-mobile-page-heading">
+            <div>
+                <h2>Data Tagihan</h2>
+                <p>Pantau tagihan iuran air dan status pembayaran Anda.</p>
+            </div>
+        </div>
+    @endif
+
     <!-- Header Halaman -->
     <div class="tagihan-page__header">
         <div>
@@ -1009,7 +1018,7 @@
                 </div>
             </div>
 
-            <div class="tagihan-page__table-wrap">
+            <div class="tagihan-page__table-wrap warga-desktop-bill-table">
                 <table>
                     <thead>
                         <tr>
@@ -1068,6 +1077,61 @@
                         @endforelse
                     </tbody>
                 </table>
+            </div>
+
+            <div class="warga-mobile-bill-list">
+                @forelse ($tagihanCollection as $item)
+                    @php
+                        $stLower = strtolower((string) $item->status);
+                        $isLunas = $stLower === 'lunas';
+                        $statusClass = match($stLower) {
+                            'lunas' => 'badge-lunas',
+                            'terlambat' => 'badge-terlambat',
+                            default => 'badge-belum',
+                        };
+                        $statusLabel = $isLunas ? 'Lunas' : ($stLower === 'terlambat' ? 'Terlambat' : 'Belum Bayar');
+                        $jatuhTempoLabel = $item->jatuh_tempo
+                            ? \Illuminate\Support\Carbon::parse($item->jatuh_tempo)->translatedFormat('d M Y')
+                            : '-';
+                        $detailData = [
+                            'nama' => $item->warga->nama_kepala_keluarga ?? (auth()->user()?->name ?? '-'),
+                            'nik' => $item->warga->nik ?? '-',
+                            'rt' => $item->warga->rt ?? '-',
+                            'rw' => $item->warga->rw ?? '-',
+                            'hp' => $item->warga->no_hp ?? '-',
+                            'bulan' => $item->bulan_label,
+                            'tahun' => $item->tahun,
+                            'nominal' => 'Rp ' . number_format($item->nominal, 0, ',', '.'),
+                            'jatuh_tempo' => $jatuhTempoLabel,
+                            'status' => $statusLabel,
+                            'statusClass' => $statusClass,
+                            'keterangan' => $item->keterangan ?? '-',
+                            'editUrl' => '',
+                        ];
+                    @endphp
+                    <article class="warga-mobile-bill-card">
+                        <div class="warga-mobile-bill-head">
+                            <span class="warga-mobile-bill-number">Tagihan #{{ $item->id }}</span>
+                            <span class="badge {{ $statusClass }}">{{ $statusLabel }}</span>
+                        </div>
+                        <div class="warga-mobile-bill-period">{{ $item->bulan_label }} {{ $item->tahun }}</div>
+                        <div class="warga-mobile-bill-row">
+                            <div class="warga-mobile-bill-field">
+                                <span>Nominal</span>
+                                <strong class="warga-mobile-bill-amount">Rp {{ number_format($item->nominal, 0, ',', '.') }}</strong>
+                            </div>
+                            <div class="warga-mobile-bill-field">
+                                <span>Jatuh tempo</span>
+                                <strong>{{ $jatuhTempoLabel }}</strong>
+                            </div>
+                        </div>
+                        <button type="button" class="warga-mobile-bill-detail" onclick='openDetailModal(@json($detailData))'>
+                            <i class="fa-regular fa-eye"></i> Detail
+                        </button>
+                    </article>
+                @empty
+                    <div class="warga-mobile-empty">Belum ada data tagihan untuk akun Anda.</div>
+                @endforelse
             </div>
 
             <div class="tagihan-page__table-footer">

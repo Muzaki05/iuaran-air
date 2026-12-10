@@ -6,6 +6,16 @@
             <i class="fa-solid fa-bars"></i>
         </button>
 
+        @if (auth()->user()?->role === 'warga')
+            <a href="{{ route('dashboard') }}" class="app-topbar__brand-mobile">
+                <img src="{{ asset('assets/images/logo1.png') }}" alt="">
+                <span>
+                    <strong>SI Iuran Air</strong>
+                    <small>Desa Cibuntu</small>
+                </span>
+            </a>
+        @endif
+
         <div class="app-topbar__heading">
 
             <h1 class="app-topbar__title">

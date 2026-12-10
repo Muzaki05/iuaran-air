@@ -403,6 +403,29 @@ class WargaController extends Controller
         ]);
     }
 
+    public function updatePassword(Request $request, $id)
+    {
+        $this->denyPetugasWriteAccess();
+
+        $validated = $request->validate([
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $warga = Warga::findOrFail($id);
+        $user = $this->findWargaUser($warga);
+
+        abort_if(! $user, 404, 'Akun warga belum dibuat.');
+
+        $user->password = Hash::make($validated['password']);
+        $user->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Password akun berhasil diperbarui.',
+            'email' => $user->email,
+        ]);
+    }
+
     /*
     |--------------------------------------------------------------------------
     | Export Kredensial ke Excel

@@ -3,6 +3,11 @@
 @section('title', 'Detail Pembayaran')
 
 @section('content')
+@php
+    $showQrisConfirmation = $pembayaran->status === 'berhasil'
+        && $pembayaran->metode === 'qris'
+        && request()->query('tahap') !== 'bukti';
+@endphp
 <style>
     /* CSS khusus halaman Show / Detail Pembayaran */
     #pembayaran-show-page {
@@ -359,7 +364,7 @@
 <div id="pembayaran-show-page">
     <div class="detail-container">
 
-        @if ($pembayaran->status === 'berhasil')
+        @if ($pembayaran->status === 'berhasil' && ! ($pembayaran->metode === 'qris' && request()->query('tahap') === 'bukti'))
             {{-- ========================================================= --}}
             {{-- 1. TAMPILAN RINCIAN PEMBAYARAN BERHASIL (ALA TOP-UP)      --}}
             {{-- ========================================================= --}}
@@ -424,16 +429,11 @@
                 </div>
 
                 <div class="success-actions">
-                    <a href="{{ route('pembayaran.index') }}" class="btn-selesai-full">
+                    <a href="{{ $pembayaran->metode === 'qris'
+                        ? route('pembayaran.show', ['pembayaran' => $pembayaran->id, 'tahap' => 'bukti'])
+                        : route('pembayaran.index') }}" class="btn-selesai-full">
                         Selesai
                     </a>
-                    <button type="button" onclick="window.print()" class="btn-action-custom btn-back" style="width: 100%; justify-content: center;">
-                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" width="16" height="16">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z"></path>
-                            <path stroke-linecap="round" d="M18 12h.01"></path>
-                        </svg>
-                        Cetak Kuitansi Resmi
-                    </button>
                 </div>
             </div>
         @endif
@@ -454,6 +454,7 @@
             </div>
         @endif
 
+        @if (! $showQrisConfirmation)
         <div class="grid-detail" style="{{ $pembayaran->status === 'berhasil' ? 'max-width: 900px; margin: 0 auto;' : '' }}">
             <!-- Kolom Kiri: Informasi Transaksi -->
             <div class="card-box no-print">
@@ -553,19 +554,20 @@
                     </button>
                     @endif
 
-                    <!-- Tombol Cetak Bukti -->
+                    <!-- Tombol Cetak Kuitansi Resmi -->
                     @if ($pembayaran->status === 'berhasil')
                     <button type="button" onclick="window.print()" class="btn-action-custom btn-print">
                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" width="16" height="16">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z"></path>
                             <path stroke-linecap="round" d="M18 12h.01"></path>
                         </svg>
-                        Cetak Bukti
+                        Cetak Kuitansi Resmi
                     </button>
                     @endif
                 </div>
             </div>
         </div>
+        @endif
 
     </div>
 </div>

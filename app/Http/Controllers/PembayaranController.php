@@ -25,11 +25,6 @@ class PembayaranController extends Controller
         return (auth()->user()?->role ?? null) === 'petugas';
     }
 
-    private function isWarga(): bool
-    {
-        return (auth()->user()?->role ?? null) === 'warga';
-    }
-
     private function petugasRt(): ?string
     {
         if (! $this->isPetugas()) {
@@ -320,9 +315,10 @@ class PembayaranController extends Controller
             ),
         ]);
 
+        $isWarga = (auth()->user()?->role ?? null) === 'warga';
         $validated = $request->validate([
             'tagihan_id' => 'required|exists:tagihan,id',
-            'metode_pembayaran' => $this->isWarga()
+            'metode_pembayaran' => $isWarga
                 ? 'required|in:QRIS'
                 : 'required|in:Tunai,QRIS',
             'waktu_bayar' => 'nullable|required_if:metode_pembayaran,Tunai|date',

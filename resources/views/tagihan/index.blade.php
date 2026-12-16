@@ -1067,11 +1067,6 @@
                                 </td>
                                 <td style="text-align: center;">
                                     <div class="tagihan-page__actions">
-                                    @if (! $isLunas)
-                                        <a href="{{ route('pembayaran.create', ['tagihan_id' => $item->id]) }}" class="btn-detail-pill tagihan-page__pay-action">
-                                            <i class="fa-solid fa-credit-card"></i> Bayar
-                                        </a>
-                                    @endif
                                     <button type="button" class="btn-detail-pill" onclick="openDetailModal({
                                         nama: '{{ addslashes($item->warga->nama_kepala_keluarga ?? (auth()->user()?->name ?? '-')) }}',
                                         nik: '{{ addslashes($item->warga->nik ?? '-') }}',
@@ -1148,11 +1143,6 @@
                             </div>
                         </div>
                         <div class="warga-mobile-bill-actions">
-                            @unless ($isLunas)
-                                <a href="{{ route('pembayaran.create', ['tagihan_id' => $item->id]) }}" class="warga-mobile-bill-pay">
-                                    <i class="fa-solid fa-credit-card"></i> Bayar
-                                </a>
-                            @endunless
                             <button type="button" class="warga-mobile-bill-detail" onclick='openDetailModal(@json($detailData))'>
                                 <i class="fa-regular fa-eye"></i> Detail
                             </button>

@@ -1466,6 +1466,25 @@
                 </div>
             </div>
 
+            @if (($tagihanBelumLunas ?? collect())->isNotEmpty())
+                <div class="warga-history-card" style="margin-bottom: 16px; padding: 18px;">
+                    <h3 style="margin: 0 0 12px; color: #142b59; font-size: 15px;">Tagihan Belum Dibayar</h3>
+                    <div style="display: grid; gap: 10px;">
+                        @foreach ($tagihanBelumLunas as $tagihan)
+                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid #e3ebf7; border-radius: 10px;">
+                                <div>
+                                    <strong style="display: block; color: #142b59;">{{ $tagihan->bulan_label }} {{ $tagihan->tahun }}</strong>
+                                    <span style="color: #64748b; font-size: 12px;">Rp {{ number_format($tagihan->nominal, 0, ',', '.') }}</span>
+                                </div>
+                                <a href="{{ route('pembayaran.create', ['tagihan_id' => $tagihan->id]) }}" class="warga-btn-bayar" style="text-decoration: none; white-space: nowrap;">
+                                    <i class="fa-regular fa-credit-card"></i> Bayar
+                                </a>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
             <div class="warga-history-card">
                 <div class="table-scroll warga-desktop-payment-table">
                     <table class="warga-table">

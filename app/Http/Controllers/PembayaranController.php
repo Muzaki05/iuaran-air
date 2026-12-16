@@ -196,6 +196,14 @@ class PembayaranController extends Controller
                 ->orderBy('tahun')
                 ->orderBy('bulan')
                 ->get();
+        } elseif ((auth()->user()?->role ?? null) === 'warga') {
+            $tagihanBelumLunasQuery = Tagihan::with('warga')
+                ->whereIn('status', ['belum_bayar', 'terlambat']);
+            $this->applyRtScopeToTagihan($tagihanBelumLunasQuery);
+            $tagihanBelumLunas = $tagihanBelumLunasQuery
+                ->orderByDesc('tahun')
+                ->orderByDesc('bulan')
+                ->get();
         }
 
         return view('pembayaran.index', compact(

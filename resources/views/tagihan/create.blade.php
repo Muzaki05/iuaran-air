@@ -4,6 +4,16 @@
 @section('subtitle', 'Kelola tagihan iuran air warga Desa Cibuntu')
 
 @section('content')
+@php
+    $selectedPeriode = old(
+        'periode',
+        sprintf('%04d-%02d', (int) old('tahun', now()->year), (int) old('bulan', now()->month))
+    );
+    [$periodeTahun, $periodeBulan] = array_map('intval', explode('-', $selectedPeriode));
+    $defaultJatuhTempo = \Illuminate\Support\Carbon::create($periodeTahun, $periodeBulan, 1)
+        ->endOfMonth()
+        ->toDateString();
+@endphp
 
 <div class="tagihan-create-page" style="max-width: 1200px; margin: 0 auto;">
 
@@ -69,21 +79,19 @@
                     <!-- Periode Bulan -->
                     <div>
                         <label style="display: block; font-size: 0.8rem; font-weight: 600; color: #475569; margin-bottom: 0.4rem;">Periode <span style="color: #ef4444;">*</span></label>
-                        <select name="bulan" id="bulanSelect" required style="width: 100%; padding: 0.65rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 0.5rem; outline: none; background: #fff; font-size: 0.9rem;">
-                            @php
-                                $daftarBulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-                            @endphp
-                            @foreach($daftarBulan as $index => $b)
-                                <option value="{{ $index + 1 }}" data-bulan-nama="{{ $b }}" {{ (int) old('bulan', date('n')) === $index + 1 ? 'selected' : '' }}>{{ $b }} 2026</option>
+                        <select name="periode" id="periodeSelect" required style="width: 100%; padding: 0.65rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 0.5rem; outline: none; background: #fff; font-size: 0.9rem;">
+                            @foreach($periodeOptions as $value => $label)
+                                <option value="{{ $value }}" data-bulan-nama="{{ $label }}" @selected($selectedPeriode === $value)>{{ $label }}</option>
                             @endforeach
                         </select>
-                        <input type="hidden" name="tahun" id="tahunInput" value="2026">
+                        <input type="hidden" name="bulan" id="bulanSelect" value="{{ $periodeBulan }}">
+                        <input type="hidden" name="tahun" id="tahunInput" value="{{ $periodeTahun }}">
                     </div>
 
                     <!-- Tanggal Jatuh Tempo -->
                     <div>
                         <label style="display: block; font-size: 0.8rem; font-weight: 600; color: #475569; margin-bottom: 0.4rem;">Tanggal Jatuh Tempo <span style="color: #ef4444;">*</span></label>
-                        <input type="date" name="jatuh_tempo" id="jatuhTempoInput" value="{{ old('jatuh_tempo', '2026-10-10') }}" required style="width: 100%; padding: 0.65rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 0.5rem; outline: none; font-size: 0.9rem; background: #fff;">
+                        <input type="date" name="jatuh_tempo" id="jatuhTempoInput" value="{{ old('jatuh_tempo', $defaultJatuhTempo) }}" required style="width: 100%; padding: 0.65rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 0.5rem; outline: none; font-size: 0.9rem; background: #fff;">
                     </div>
 
                     <!-- Nominal Tagihan -->
@@ -180,6 +188,7 @@
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         const wargaSelect = document.getElementById('wargaSelect');
+        const periodeSelect = document.getElementById('periodeSelect');
         const bulanSelect = document.getElementById('bulanSelect');
         const tahunInput = document.getElementById('tahunInput');
         const jatuhTempoInput = document.getElementById('jatuhTempoInput');
@@ -234,10 +243,8 @@
         }
 
         function updateDetailPreview() {
-            const selectedBulan = bulanSelect.options[bulanSelect.selectedIndex];
-            const namaBulan = selectedBulan ? (selectedBulan.getAttribute('data-bulan-nama') || selectedBulan.text) : '';
-            const tahun = tahunInput ? tahunInput.value : '';
-            previewPeriode.textContent = namaBulan ? (namaBulan + (tahun ? ' ' + tahun : '')) : '-';
+            const selectedPeriode = periodeSelect.options[periodeSelect.selectedIndex];
+            previewPeriode.textContent = selectedPeriode ? selectedPeriode.text : '-';
 
             previewJatuhTempo.textContent = formatTanggalIndo(jatuhTempoInput.value);
             previewNominal.textContent = formatRupiah(nominalInput.value);
@@ -262,8 +269,26 @@
             previewStatus.style.color = color;
         }
 
+        function syncPeriodeFields(updateDueDate) {
+            const match = /^(\d{4})-(\d{2})$/.exec(periodeSelect.value);
+            if (!match) return;
+
+            const year = Number(match[1]);
+            const month = Number(match[2]);
+            bulanSelect.value = month;
+            tahunInput.value = year;
+
+            if (updateDueDate) {
+                const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+                jatuhTempoInput.value = `${match[1]}-${match[2]}-${String(lastDay).padStart(2, '0')}`;
+            }
+            updateDetailPreview();
+        }
+
         wargaSelect.addEventListener('change', updateWargaPreview);
-        bulanSelect.addEventListener('change', updateDetailPreview);
+        periodeSelect.addEventListener('change', function() {
+            syncPeriodeFields(true);
+        });
         jatuhTempoInput.addEventListener('change', updateDetailPreview);
         jatuhTempoInput.addEventListener('input', updateDetailPreview);
         nominalInput.addEventListener('input', updateDetailPreview);
@@ -271,6 +296,7 @@
         statusSelect.addEventListener('change', updateDetailPreview);
 
         updateWargaPreview();
+        syncPeriodeFields(false);
         updateDetailPreview();
     });
 </script>

@@ -7,8 +7,10 @@ use App\Models\Warga;
 
 function createUnpaidTagihan(): Tagihan
 {
+    static $sequence = 1;
+
     $warga = Warga::create([
-        'nik' => '3200000000000001',
+        'nik' => '320000000000' . str_pad((string) $sequence++, 4, '0', STR_PAD_LEFT),
         'nama_kepala_keluarga' => 'Warga Test',
         'alamat' => 'Jalan Test',
         'rt' => '001',

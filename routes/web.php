@@ -40,6 +40,10 @@ Route::middleware('auth')->group(function () {
     // Rute Generate Tagihan Bulanan (Harus diletakkan di atas resource 'tagihan' agar tidak dianggap parameter {id})
     Route::get('/tagihan/generate', [TagihanController::class, 'createGenerate'])->name('tagihan.generate.form');
     Route::post('/tagihan/generate', [TagihanController::class, 'storeGenerate'])->name('tagihan.generate.store');
+    Route::middleware('role:admin')->group(function () {
+        Route::get('/tagihan/generate-tahunan', [TagihanController::class, 'createGenerateTahunan'])->name('tagihan.generate-tahunan.form');
+        Route::post('/tagihan/generate-tahunan', [TagihanController::class, 'storeGenerateTahunan'])->name('tagihan.generate-tahunan.store');
+    });
 
     // Rute Notifikasi WhatsApp Tagihan (diletakkan sebelum resource 'tagihan' agar aman)
     Route::post('/tagihan/kirim-wa-massal', [TagihanController::class, 'kirimPengingatMassal'])->name('tagihan.kirim-wa.massal');

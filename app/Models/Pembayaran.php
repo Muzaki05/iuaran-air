@@ -14,6 +14,8 @@ class Pembayaran extends Model
 
     protected $fillable = [
         'tagihan_id',
+        'jenis_pembayaran',
+        'tahun_pembayaran',
         'petugas_id',
         'metode',
         'jumlah_bayar',
@@ -38,6 +40,13 @@ class Pembayaran extends Model
     public function tagihan()
     {
         return $this->belongsTo(Tagihan::class);
+    }
+
+    public function tagihanTahunan()
+    {
+        return $this->belongsToMany(Tagihan::class, 'pembayaran_tagihan', 'pembayaran_id', 'tagihan_id')
+            ->withPivot('nominal_saat_bayar')
+            ->withTimestamps();
     }
 
     /**

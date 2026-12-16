@@ -5,7 +5,18 @@
 @section('content')
 @php
     $isWarga = auth()->user()?->role === 'warga';
+    $isPetugas = auth()->user()?->role === 'petugas';
     $selectedTagihanId = old('tagihan_id', request('tagihan_id'));
+    $annualData = ($annualTagihans ?? collect())->map(function ($tagihan) {
+        return [
+            'warga_id' => $tagihan->warga_id,
+            'tahun' => (int) $tagihan->tahun,
+            'bulan' => (int) $tagihan->bulan,
+            'bulan_label' => $tagihan->bulan_label,
+            'nominal' => (int) $tagihan->nominal,
+            'status' => $tagihan->status,
+        ];
+    })->values();
 @endphp
 <style>
     /* CSS khusus halaman Create Pembayaran */
@@ -198,8 +209,37 @@
                 <form action="{{ route('pembayaran.store') }}" method="POST" id="form-pembayaran">
                     @csrf
 
-                    <!-- Pilih Tagihan -->
                     <div class="form-group">
+                        <label>Pilih Jenis Pembayaran</label>
+                        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">
+                            <label style="display:flex;gap:8px;align-items:flex-start;border:1px solid #d5dfed;border-radius:9px;padding:12px;margin:0;cursor:pointer;">
+                                <input type="radio" name="jenis_pembayaran" value="bulanan" checked>
+                                <span>
+                                    <strong style="display:block;color:#102a63;">Pembayaran Bulanan</strong>
+                                    <span style="color:#64748b;font-size:12px;">Bayar satu periode tagihan.</span>
+                                </span>
+                            </label>
+                            <label style="display:flex;gap:8px;align-items:flex-start;border:1px solid #d5dfed;border-radius:9px;padding:12px;margin:0;cursor:pointer;">
+                                <input type="radio" name="jenis_pembayaran" value="tahunan">
+                                <span>
+                                    <strong style="display:block;color:#102a63;">Pembayaran Tahunan</strong>
+                                    <span style="color:#64748b;font-size:12px;">Bayar seluruh tagihan belum lunas dalam satu tahun.</span>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Pilih Tagihan -->
+                    <div class="form-group" id="monthly-panel">
+                        @if ($isPetugas)
+                            <label for="monthly-warga">Pilih Warga</label>
+                            <select name="warga_id" id="monthly-warga" class="form-control" style="margin-bottom:10px;">
+                                <option value="">-- Pilih Warga --</option>
+                                @foreach ($wargas ?? [] as $warga)
+                                    <option value="{{ $warga->id }}">{{ $warga->nama_kepala_keluarga }} - RT {{ $warga->rt }}</option>
+                                @endforeach
+                            </select>
+                        @endif
                         <label for="tagihan_id">Pilih Tagihan Warga</label>
                         <select name="tagihan_id" id="tagihan_id" class="form-control" required>
                             <option value="">-- Pilih Tagihan Belum Bayar --</option>
@@ -209,6 +249,57 @@
                                 </option>
                             @endforeach
                         </select>
+                    </div>
+
+                    <div id="annual-panel" style="display:none;">
+                        @unless ($isWarga)
+                            <div class="form-group">
+                                <label for="annual-warga">Pilih Warga</label>
+                                <select name="warga_id" id="annual-warga" class="form-control">
+                                    <option value="">-- Pilih Warga --</option>
+                                    @foreach ($wargas ?? [] as $warga)
+                                        <option value="{{ $warga->id }}">{{ $warga->nama_kepala_keluarga }} - RT {{ $warga->rt }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        @endunless
+                        <div class="form-group">
+                            <label for="annual-tahun">Tahun Pembayaran</label>
+                            <select name="tahun" id="annual-tahun" class="form-control">
+                                <option value="">-- Pilih Tahun --</option>
+                                @foreach ($tahunOptions ?? [] as $tahun)
+                                    <option value="{{ $tahun }}">{{ $tahun }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div style="overflow-x:auto;border:1px solid #e2e8f0;border-radius:9px;margin-bottom:14px;">
+                            <table style="width:100%;min-width:520px;border-collapse:collapse;font-size:12px;">
+                                <thead>
+                                    <tr style="background:#f8fafc;text-align:left;">
+                                        <th style="padding:9px 10px;">Bulan</th>
+                                        <th style="padding:9px 10px;">Nominal</th>
+                                        <th style="padding:9px 10px;">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="annual-bill-table">
+                                    <tr><td colspan="3" style="padding:18px;text-align:center;color:#64748b;">Pilih warga dan tahun terlebih dahulu.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px;">
+                            <div style="background:#eff6ff;border-radius:8px;padding:10px;">
+                                <span style="display:block;color:#64748b;font-size:11px;">Bulan belum lunas</span>
+                                <strong id="annual-unpaid-count">0</strong>
+                            </div>
+                            <div style="background:#fef3c7;border-radius:8px;padding:10px;">
+                                <span style="display:block;color:#64748b;font-size:11px;">Tagihan lunas</span>
+                                <strong id="annual-paid-count">0</strong>
+                            </div>
+                            <div style="background:#dcfce7;border-radius:8px;padding:10px;">
+                                <span style="display:block;color:#64748b;font-size:11px;">Total harus dibayar</span>
+                                <strong id="annual-total">Rp0</strong>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Jumlah Bayar -->
@@ -288,5 +379,108 @@
         }
     });
     metodeSelect.dispatchEvent(new Event('change'));
+
+    var annualData = @json($annualData);
+    var annualPanel = document.getElementById('annual-panel');
+    var monthlyPanel = document.getElementById('monthly-panel');
+    var annualWarga = document.getElementById('annual-warga');
+    var annualYear = document.getElementById('annual-tahun');
+    var annualTable = document.getElementById('annual-bill-table');
+    var monthlyWarga = document.getElementById('monthly-warga');
+
+    @if ($isWarga)
+    var currentWargaId = '{{ auth()->user()?->warga?->id ?? '' }}';
+    @else
+    var currentWargaId = '';
+    @endif
+
+    function rupiah(value) {
+        return 'Rp' + new Intl.NumberFormat('id-ID').format(Number(value) || 0);
+    }
+
+    function updateAnnualSummary() {
+        var wargaId = annualWarga ? annualWarga.value : currentWargaId;
+        var year = annualYear ? annualYear.value : '';
+        var rows = annualData.filter(function (item) {
+            return String(item.warga_id) === String(wargaId) && String(item.tahun) === String(year);
+        });
+
+        if (!wargaId || !year) {
+            annualTable.innerHTML = '<tr><td colspan="3" style="padding:18px;text-align:center;color:#64748b;">Pilih warga dan tahun terlebih dahulu.</td></tr>';
+            document.getElementById('annual-unpaid-count').textContent = '0';
+            document.getElementById('annual-paid-count').textContent = '0';
+            document.getElementById('annual-total').textContent = 'Rp0';
+            document.getElementById('jumlah_bayar').value = '';
+            return;
+        }
+
+        var monthNames = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+        var html = '';
+        var paidCount = 0;
+        var unpaidCount = 0;
+        var total = 0;
+
+        monthNames.forEach(function (name, index) {
+            var month = index + 1;
+            var item = rows.find(function (entry) { return entry.bulan === month; });
+            if (item) {
+                var isPaid = item.status === 'lunas';
+                if (isPaid) {
+                    paidCount++;
+                } else {
+                    unpaidCount++;
+                    total += item.nominal;
+                }
+                html += '<tr style="border-top:1px solid #f1f5f9;"><td style="padding:9px 10px;">' + name + '</td><td style="padding:9px 10px;">' + rupiah(item.nominal) + '</td><td style="padding:9px 10px;">' + (isPaid ? 'Lunas' : 'Belum Bayar') + '</td></tr>';
+            } else {
+                html += '<tr style="border-top:1px solid #f1f5f9;color:#94a3b8;"><td style="padding:9px 10px;">' + name + '</td><td style="padding:9px 10px;">-</td><td style="padding:9px 10px;">Periode belum tersedia</td></tr>';
+            }
+        });
+
+        annualTable.innerHTML = html;
+        document.getElementById('annual-unpaid-count').textContent = unpaidCount;
+        document.getElementById('annual-paid-count').textContent = paidCount;
+        document.getElementById('annual-total').textContent = rupiah(total);
+        document.getElementById('jumlah_bayar').value = total || '';
+    }
+
+    document.querySelectorAll('input[name="jenis_pembayaran"]').forEach(function (radio) {
+        radio.addEventListener('change', function () {
+            var annual = radio.value === 'tahunan';
+            annualPanel.style.display = annual ? 'block' : 'none';
+            monthlyPanel.style.display = annual ? 'none' : 'block';
+            tagihanSelect.required = !annual;
+            tagihanSelect.disabled = annual;
+            if (annualWarga) {
+                annualWarga.required = annual;
+                annualWarga.disabled = false;
+            }
+            if (annualYear) {
+                annualYear.required = annual;
+            }
+            if (monthlyWarga) {
+                monthlyWarga.disabled = annual;
+                monthlyWarga.required = !annual;
+            }
+            if (annualWarga) {
+                annualWarga.disabled = !annual;
+            }
+            if (annual) {
+                document.getElementById('jumlah_bayar').value = '';
+                updateAnnualSummary();
+            } else {
+                tagihanSelect.dispatchEvent(new Event('change'));
+            }
+        });
+    });
+
+    if (annualWarga) annualWarga.addEventListener('change', updateAnnualSummary);
+    if (annualYear) annualYear.addEventListener('change', updateAnnualSummary);
+
+    document.querySelector('input[name="jenis_pembayaran"]:checked').dispatchEvent(new Event('change'));
+
+    @if ($isWarga)
+    updateAnnualSummary();
+    @endif
 </script>
 @endsection

@@ -47,6 +47,13 @@ class Tagihan extends Model
         return $this->hasOne(Pembayaran::class);
     }
 
+    public function pembayaranTahunan()
+    {
+        return $this->belongsToMany(Pembayaran::class, 'pembayaran_tagihan', 'tagihan_id', 'pembayaran_id')
+            ->withPivot('nominal_saat_bayar')
+            ->withTimestamps();
+    }
+
     public function deletedBy()
     {
         return $this->belongsTo(User::class, 'deleted_by');

@@ -196,7 +196,7 @@ class PembayaranController extends Controller
                 ->orderBy('tahun')
                 ->orderBy('bulan')
                 ->get();
-        } elseif ((auth()->user()?->role ?? null) === 'warga') {
+        } elseif ($this->isWarga()) {
             $tagihanBelumLunasQuery = Tagihan::with('warga')
                 ->whereIn('status', ['belum_bayar', 'terlambat']);
             $this->applyRtScopeToTagihan($tagihanBelumLunasQuery);
@@ -298,18 +298,187 @@ class PembayaranController extends Controller
 
     public function create()
     {
-        $this->denyPetugasWriteAccess();
-
         $tagihanQuery = Tagihan::with('warga')
             ->whereIn('status', ['belum_bayar', 'terlambat']);
         $this->applyRtScopeToTagihan($tagihanQuery);
         $tagihans = $tagihanQuery->get();
 
-        return view('pembayaran.create', compact('tagihans'));
+        $wargaQuery = Warga::where('status', 'aktif')->orderBy('nama_kepala_keluarga');
+
+        if ((auth()->user()?->role ?? null) === 'warga') {
+            $wargaId = auth()->user()?->warga?->id;
+            $wargaQuery->whereKey($wargaId ?: 0);
+        } elseif ($this->isPetugas()) {
+            $petugasRt = $this->petugasRt();
+            $wargaQuery->where('rt', $petugasRt ?: '');
+        }
+
+        $wargas = $wargaQuery->get();
+        $tahunOptions = Tagihan::query()
+            ->when($this->isPetugas(), function ($query) {
+                $query->whereHas('warga', fn (Builder $q) => $q->where('rt', $this->petugasRt()));
+            })
+            ->when((auth()->user()?->role ?? null) === 'warga', function ($query) {
+                $wargaId = auth()->user()?->warga?->id;
+                $query->where('warga_id', $wargaId ?: 0);
+            })
+            ->distinct()
+            ->orderByDesc('tahun')
+            ->pluck('tahun');
+
+        $annualTagihanQuery = Tagihan::with('warga')
+            ->whereIn('bulan', range(1, 12));
+        $this->applyRtScopeToTagihan($annualTagihanQuery);
+        $annualTagihans = $annualTagihanQuery
+            ->orderBy('tahun')
+            ->orderBy('bulan')
+            ->get();
+
+        return view('pembayaran.create', compact(
+            'tagihans',
+            'wargas',
+            'tahunOptions',
+            'annualTagihans'
+        ));
+    }
+
+    private function storeTahunan(Request $request)
+    {
+        $isWarga = (auth()->user()?->role ?? null) === 'warga';
+        $validated = $request->validate([
+            'warga_id' => $isWarga
+                ? 'nullable|integer'
+                : 'required|integer|exists:warga,id',
+            'tahun' => ['required', 'integer', 'between:2000,2100'],
+            'metode_pembayaran' => $isWarga
+                ? 'required|in:QRIS'
+                : 'required|in:Tunai,QRIS',
+            'waktu_bayar' => 'nullable|required_if:metode_pembayaran,Tunai|date',
+            'catatan' => 'nullable|string',
+            'keterangan' => 'nullable|string',
+        ]);
+
+        $role = auth()->user()?->role;
+        $wargaId = $isWarga
+            ? auth()->user()?->warga?->id
+            : (int) $validated['warga_id'];
+
+        if (! $wargaId) {
+            throw ValidationException::withMessages([
+                'warga_id' => 'Warga tidak ditemukan pada akun yang digunakan.',
+            ]);
+        }
+
+        $pembayaran = DB::transaction(function () use ($validated, $wargaId, $role, $isWarga) {
+            $warga = Warga::whereKey($wargaId)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $warga) {
+                throw ValidationException::withMessages([
+                    'warga_id' => 'Warga tidak ditemukan.',
+                ]);
+            }
+
+            if ($role === 'petugas') {
+                $petugasRt = $this->petugasRt();
+                if (! $petugasRt || trim((string) $warga->rt) !== $petugasRt) {
+                    throw ValidationException::withMessages([
+                        'warga_id' => 'Warga tidak berada dalam wilayah RT Anda.',
+                    ]);
+                }
+            }
+
+            if ($role === 'warga' && (string) $warga->id !== (string) auth()->user()?->warga?->id) {
+                throw ValidationException::withMessages([
+                    'warga_id' => 'Anda hanya dapat membayar tagihan milik sendiri.',
+                ]);
+            }
+
+            $tagihans = Tagihan::where('warga_id', $warga->id)
+                ->where('tahun', (int) $validated['tahun'])
+                ->whereIn('status', ['belum_bayar', 'terlambat'])
+                ->orderBy('bulan')
+                ->lockForUpdate()
+                ->get();
+
+            if ($tagihans->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'tahun' => 'Tidak ada tagihan yang belum lunas untuk tahun tersebut.',
+                ]);
+            }
+
+            foreach ($tagihans as $tagihan) {
+                $pendingOrSuccess = $tagihan->pembayaranTahunan()
+                    ->whereIn('pembayaran.status', ['pending', 'berhasil'])
+                    ->exists();
+
+                if ($pendingOrSuccess) {
+                    throw ValidationException::withMessages([
+                        'tahun' => 'Sebagian tagihan dalam periode ini sedang diproses atau sudah lunas.',
+                    ]);
+                }
+
+                $legacyPayment = Pembayaran::where('tagihan_id', $tagihan->id)
+                    ->whereIn('status', ['pending', 'berhasil'])
+                    ->exists();
+
+                if ($legacyPayment) {
+                    throw ValidationException::withMessages([
+                        'tahun' => 'Sebagian tagihan sudah memiliki transaksi pembayaran aktif.',
+                    ]);
+                }
+            }
+
+            $total = (int) $tagihans->sum('nominal');
+            $metode = $validated['metode_pembayaran'] === 'Tunai' ? 'cash' : 'qris';
+            $isTunai = $metode === 'cash';
+
+            $pembayaran = new Pembayaran;
+            $pembayaran->fill([
+                'tagihan_id' => $tagihans->first()->id,
+                'jenis_pembayaran' => 'tahunan',
+                'tahun_pembayaran' => (int) $validated['tahun'],
+                'petugas_id' => Auth::id(),
+                'metode' => $metode,
+                'jumlah_bayar' => $total,
+                'catatan' => $validated['catatan'] ?? $validated['keterangan'] ?? null,
+                'status' => $isTunai ? 'berhasil' : 'pending',
+                'waktu_bayar' => $isTunai
+                    ? ($validated['waktu_bayar'] ?? now())
+                    : null,
+            ]);
+            $pembayaran->save();
+
+            foreach ($tagihans as $tagihan) {
+                $pembayaran->tagihanTahunan()->attach($tagihan->id, [
+                    'nominal_saat_bayar' => (int) $tagihan->nominal,
+                ]);
+
+                if ($isTunai) {
+                    $tagihan->update(['status' => 'lunas']);
+                }
+            }
+
+            return $pembayaran;
+        });
+
+        return redirect()
+            ->route('pembayaran.show', $pembayaran)
+            ->with(
+                'success',
+                $pembayaran->status === 'pending'
+                    ? 'Pembayaran tahunan QRIS dibuat. Lanjutkan pembayaran melalui Midtrans.'
+                    : 'Pembayaran tahunan tunai berhasil dicatat.'
+            );
     }
 
     public function store(Request $request)
     {
+        if (strtolower((string) $request->input('jenis_pembayaran', 'bulanan')) === 'tahunan') {
+            return $this->storeTahunan($request);
+        }
+
         $metodeInput = strtolower((string) $request->input(
             'metode_pembayaran',
             $request->input('metode', '')
@@ -443,6 +612,7 @@ class PembayaranController extends Controller
     {
         $pembayaran = Pembayaran::with([
             'tagihan.warga',
+            'tagihanTahunan.warga',
             'petugas'
         ])->findOrFail($id);
 
@@ -494,7 +664,10 @@ class PembayaranController extends Controller
         $grossAmount = (float) ($remote->gross_amount ?? 0);
 
         DB::transaction(function () use ($pembayaran, $remote, $transactionStatus, $fraudStatus, $grossAmount) {
-            $locked = Pembayaran::with('tagihan')->whereKey($pembayaran->id)->lockForUpdate()->first();
+            $locked = Pembayaran::with(['tagihan', 'tagihanTahunan'])
+                ->whereKey($pembayaran->id)
+                ->lockForUpdate()
+                ->first();
 
             if ($locked->status !== 'pending') {
                 return;
@@ -509,7 +682,16 @@ class PembayaranController extends Controller
                     'waktu_bayar' => now(),
                     'midtrans_transaction_id' => $remote->transaction_id ?? null,
                 ]);
-                $locked->tagihan->update(['status' => 'lunas']);
+
+                if ($locked->jenis_pembayaran === 'tahunan') {
+                    foreach ($locked->tagihanTahunan as $tagihan) {
+                        if (in_array($tagihan->status, ['belum_bayar', 'terlambat'], true)) {
+                            $tagihan->update(['status' => 'lunas']);
+                        }
+                    }
+                } else {
+                    $locked->tagihan->update(['status' => 'lunas']);
+                }
             } elseif (in_array($transactionStatus, ['deny', 'cancel', 'expire', 'failure'], true)) {
                 $locked->update([
                     'status' => 'gagal',

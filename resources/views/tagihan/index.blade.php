@@ -625,6 +625,10 @@
                     Generate Tagihan Bulanan
                 </a>
                 @if ($roleLower === 'admin')
+                    <a href="{{ route('tagihan.generate-tahunan.form') }}" class="tagihan-page__button" style="background: #059669;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                        Generate Tagihan Tahunan
+                    </a>
                     <a href="{{ route('tagihan.deleted') }}" class="tagihan-page__button tagihan-page__button-secondary">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15.36-6.36L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-15.36 6.36L3 16"></path><path d="M3 21v-5h5"></path></svg>
                         Riwayat Hapus
@@ -801,17 +805,9 @@
                     <div>
                         <label for="manualPeriode">Periode</label>
                         <select id="manualPeriode" name="periode" required>
-                            @php
-                                $now = \Illuminate\Support\Carbon::now();
-                            @endphp
-                            @for ($i = -1; $i <= 2; $i++)
-                                @php
-                                    $dt = $now->copy()->addMonths($i);
-                                    $val = $dt->format('Y-m');
-                                    $lbl = $dt->translatedFormat('F Y');
-                                @endphp
-                                <option value="{{ $val }}" @selected($i === 0)>{{ $lbl }}</option>
-                            @endfor
+                            @foreach ($periodeOptions as $value => $label)
+                                <option value="{{ $value }}" @selected(old('periode', now()->format('Y-m')) === $value)>{{ $label }}</option>
+                            @endforeach
                         </select>
                     </div>
 
@@ -961,7 +957,7 @@
                                 <td style="text-align: center;">
                                                     <div class="tagihan-page__actions">
                                                     @if (! $isLunas)
-                                                        <a href="{{ route('pembayaran.index', ['warga_id' => $item->warga_id, 'tagihan_id' => $item->id]) }}" class="btn-detail-pill tagihan-page__pay-action">
+                                                        <a href="{!! route('pembayaran.index', ['warga_id' => $item->warga_id, 'tagihan_id' => $item->id]) !!}" class="btn-detail-pill tagihan-page__pay-action">
                                                             <i class="fa-solid fa-money-bill-wave"></i> Catat Bayar
                                                         </a>
                                                     @endif

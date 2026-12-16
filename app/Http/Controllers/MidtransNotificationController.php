@@ -37,7 +37,7 @@ class MidtransNotificationController extends Controller
         }
 
         $result = DB::transaction(function () use ($notification) {
-            $pembayaran = Pembayaran::with('tagihan')
+            $pembayaran = Pembayaran::with(['tagihan', 'tagihanTahunan'])
                 ->where('midtrans_order_id', $notification['order_id'])
                 ->lockForUpdate()
                 ->first();
@@ -50,10 +50,16 @@ class MidtransNotificationController extends Controller
                 return 'amount_mismatch';
             }
 
-            if (
-                $pembayaran->metode !== 'qris'
-                || (float) $notification['gross_amount'] !== (float) $pembayaran->tagihan->nominal
-            ) {
+            if ($pembayaran->metode !== 'qris') {
+                return 'invalid_payment';
+            }
+
+            if ($pembayaran->jenis_pembayaran === 'tahunan') {
+                $sumPivot = (float) $pembayaran->tagihanTahunan->sum('pivot.nominal_saat_bayar');
+                if ($sumPivot !== (float) $pembayaran->jumlah_bayar) {
+                    return 'amount_mismatch';
+                }
+            } elseif ((float) $notification['gross_amount'] !== (float) $pembayaran->tagihan->nominal) {
                 return 'invalid_payment';
             }
 
@@ -72,7 +78,16 @@ class MidtransNotificationController extends Controller
                     'waktu_bayar' => now(),
                     'midtrans_transaction_id' => $notification['transaction_id'] ?? null,
                 ]);
-                $pembayaran->tagihan->update(['status' => 'lunas']);
+
+                if ($pembayaran->jenis_pembayaran === 'tahunan') {
+                    foreach ($pembayaran->tagihanTahunan as $tagihan) {
+                        if (in_array($tagihan->status, ['belum_bayar', 'terlambat'], true)) {
+                            $tagihan->update(['status' => 'lunas']);
+                        }
+                    }
+                } else {
+                    $pembayaran->tagihan->update(['status' => 'lunas']);
+                }
             } elseif ($pembayaran->status === 'pending' && in_array($transactionStatus, [
                 'deny',
                 'cancel',

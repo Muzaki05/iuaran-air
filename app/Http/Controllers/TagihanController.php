@@ -67,6 +67,39 @@ class TagihanController extends Controller
         return max(0, (int) $tarif);
     }
 
+    private function getPeriodeOptions(): array
+    {
+        $bulanLabels = [
+            1 => 'Januari',
+            2 => 'Februari',
+            3 => 'Maret',
+            4 => 'April',
+            5 => 'Mei',
+            6 => 'Juni',
+            7 => 'Juli',
+            8 => 'Agustus',
+            9 => 'September',
+            10 => 'Oktober',
+            11 => 'November',
+            12 => 'Desember',
+        ];
+        $minimumYear = min(2026, (int) (Tagihan::min('tahun') ?? 2026));
+        $maximumYear = max(
+            2026,
+            (int) now()->year + 10,
+            (int) (Tagihan::max('tahun') ?? 2026)
+        );
+        $options = [];
+
+        for ($year = $minimumYear; $year <= $maximumYear; $year++) {
+            foreach ($bulanLabels as $month => $label) {
+                $options[sprintf('%04d-%02d', $year, $month)] = $label.' '.$year;
+            }
+        }
+
+        return $options;
+    }
+
     private function applyRtScopeToTagihan(Builder $query): Builder
     {
         if ($this->isWarga()) {
@@ -206,6 +239,7 @@ class TagihanController extends Controller
         ];
 
         $tarifDefault = $this->getTarifIuranPengaturan();
+        $periodeOptions = $this->getPeriodeOptions();
 
         return view('tagihan.index', compact(
             'tagihans',
@@ -217,7 +251,8 @@ class TagihanController extends Controller
             'riwayatNotifikasi',
             'statistikNotifikasi',
             'petugasRt',
-            'tarifDefault'
+            'tarifDefault',
+            'periodeOptions'
         ));
     }
 
@@ -283,6 +318,7 @@ class TagihanController extends Controller
 
         $wargas = Warga::where('status', 'aktif')->get();
         $tarifDefault = $this->getTarifIuranPengaturan();
+        $periodeOptions = $this->getPeriodeOptions();
 
         $totalTagihan = Tagihan::count();
         $sudahDibayar = Tagihan::where('status', 'lunas')->count();
@@ -298,7 +334,8 @@ class TagihanController extends Controller
             'sudahDibayar',
             'belumDibayar',
             'terlambat',
-            'tagihans'
+            'tagihans',
+            'periodeOptions'
         ));
     }
 
@@ -339,7 +376,9 @@ class TagihanController extends Controller
                 ? (float) $request->nominal
                 : (float) $this->getTarifIuranPengaturan();
 
-            $jatuhTempo = Carbon::create($tahun, $bulan, 20)->toDateString();
+            $jatuhTempo = Carbon::create($tahun, $bulan, 1)
+                ->endOfMonth()
+                ->toDateString();
 
             Tagihan::create([
                 'warga_id'    => $warga->id,
@@ -607,6 +646,147 @@ class TagihanController extends Controller
 
         return redirect()->route('tagihan.index')
             ->with('success', "Berhasil men-generate {$berhasilCount} tagihan bulanan baru.");
+    }
+
+    public function createGenerateTahunan(Request $request)
+    {
+        abort_unless(
+            (auth()->user()?->role ?? null) === 'admin',
+            403,
+            'Hanya admin yang dapat membuat generate tagihan tahunan.'
+        );
+
+        $tahun = (int) $request->input('tahun', date('Y'));
+        $tarifDefault = $this->getTarifIuranPengaturan();
+
+        $wargas = Warga::where('status', 'aktif')
+            ->orderBy('nama_kepala_keluarga')
+            ->get()
+            ->map(function ($warga) use ($tahun) {
+                $tagihanTerakhir = Tagihan::where('warga_id', $warga->id)
+                    ->latest('tahun')
+                    ->latest('bulan')
+                    ->first();
+
+                $jumlahPeriodeTersedia = Tagihan::where('warga_id', $warga->id)
+                    ->where('tahun', $tahun)
+                    ->count();
+
+                $warga->tagihan_terakhir_label = $tagihanTerakhir
+                    ? $tagihanTerakhir->bulan_label.' '.$tagihanTerakhir->tahun
+                    : 'Belum ada';
+                $warga->jumlah_periode_tersedia = $jumlahPeriodeTersedia;
+
+                return $warga;
+            });
+
+        return view('tagihan.generate-tahunan', compact(
+            'wargas',
+            'tahun',
+            'tarifDefault'
+        ));
+    }
+
+    public function storeGenerateTahunan(Request $request)
+    {
+        abort_unless(
+            (auth()->user()?->role ?? null) === 'admin',
+            403,
+            'Hanya admin yang dapat membuat generate tagihan tahunan.'
+        );
+
+        $validated = $request->validate([
+            'tahun' => ['required', 'integer', 'between:2000,2100'],
+            'nominal' => ['required', 'integer', 'min:1', 'max:100000000'],
+            'keterangan' => ['nullable', 'string', 'max:255'],
+            'warga_ids' => ['required', 'array', 'min:1'],
+            'warga_ids.*' => ['integer', 'distinct', 'exists:warga,id'],
+        ]);
+
+        $tahun = (int) $validated['tahun'];
+        $nominal = (int) $validated['nominal'];
+        $keterangan = trim((string) ($validated['keterangan'] ?? ''));
+
+        if ($keterangan === '') {
+            $keterangan = 'Tagihan iuran air tahunan';
+        }
+
+        $wargas = Warga::where('status', 'aktif')
+            ->whereIn('id', $validated['warga_ids'])
+            ->orderBy('nama_kepala_keluarga')
+            ->get();
+
+        if ($wargas->count() !== count(array_unique($validated['warga_ids']))) {
+            return redirect()->back()
+                ->withInput()
+                ->withErrors(['warga_ids' => 'Semua warga yang dipilih harus berstatus aktif.']);
+        }
+
+        $berhasilCount = 0;
+        $dilewatiCount = 0;
+
+        try {
+            DB::transaction(function () use (
+                $wargas,
+                $tahun,
+                $nominal,
+                $keterangan,
+                &$berhasilCount,
+                &$dilewatiCount
+            ) {
+                foreach ($wargas as $warga) {
+                    for ($bulan = 1; $bulan <= 12; $bulan++) {
+                        $exists = Tagihan::where('warga_id', $warga->id)
+                            ->where('bulan', $bulan)
+                            ->where('tahun', $tahun)
+                            ->exists();
+
+                        if ($exists) {
+                            $dilewatiCount++;
+                            continue;
+                        }
+
+                        $jatuhTempo = Carbon::create($tahun, $bulan, 1)
+                            ->endOfMonth()
+                            ->toDateString();
+
+                        Tagihan::create([
+                            'warga_id' => $warga->id,
+                            'bulan' => $bulan,
+                            'tahun' => $tahun,
+                            'nominal' => $nominal,
+                            'jatuh_tempo' => $jatuhTempo,
+                            'status' => 'belum_bayar',
+                            'keterangan' => $keterangan,
+                        ]);
+
+                        $berhasilCount++;
+                    }
+                }
+            });
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return redirect()->back()
+                ->withInput()
+                ->with('error', 'Generate tagihan tahunan gagal disimpan. Tidak ada data yang disimpan sebagian.');
+        }
+
+        $pesan = "Generate Tagihan Tahunan Berhasil!\n"
+            ."Tahun: {$tahun}\n"
+            ."Warga diproses: {$wargas->count()}\n"
+            ."Tagihan berhasil dibuat: {$berhasilCount}\n"
+            ."Tagihan dilewati karena sudah tersedia: {$dilewatiCount}";
+
+        if ($berhasilCount === 0) {
+            $pesan = "Tidak ada tagihan baru yang perlu dibuat.\n"
+                ."Tahun: {$tahun}\n"
+                ."Warga diproses: {$wargas->count()}\n"
+                ."Tagihan dilewati karena sudah tersedia: {$dilewatiCount}";
+        }
+
+        return redirect()->route('tagihan.index', ['tahun' => $tahun])
+            ->with('success', $pesan);
     }
 
     public function kirimPengingat($id, WhatsAppService $waService)

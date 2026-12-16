@@ -398,7 +398,14 @@
                     </div>
                     <div class="success-detail-item">
                         <span class="label">Periode Tagihan</span>
-                        <span class="val">{{ $pembayaran->tagihan->bulan_label ?? '-' }} {{ $pembayaran->tagihan->tahun ?? '-' }}</span>
+                        <span class="val">
+                            @if ($pembayaran->jenis_pembayaran === 'tahunan')
+                                Pembayaran Tahunan {{ $pembayaran->tahun_pembayaran }}
+                                ({{ $pembayaran->tagihanTahunan->count() }} bulan)
+                            @else
+                                {{ $pembayaran->tagihan->bulan_label ?? '-' }} {{ $pembayaran->tagihan->tahun ?? '-' }}
+                            @endif
+                        </span>
                     </div>
                     <div class="success-detail-item">
                         <span class="label">Metode Pembayaran</span>
@@ -470,7 +477,14 @@
                 </div>
                 <div class="info-row">
                     <span class="info-label">Periode Tagihan</span>
-                    <span class="info-value">{{ $pembayaran->tagihan->bulan_label ?? '-' }} {{ $pembayaran->tagihan->tahun ?? '-' }}</span>
+                    <span class="info-value">
+                        @if ($pembayaran->jenis_pembayaran === 'tahunan')
+                            Pembayaran Tahunan {{ $pembayaran->tahun_pembayaran }}
+                            ({{ $pembayaran->tagihanTahunan->count() }} bulan)
+                        @else
+                            {{ $pembayaran->tagihan->bulan_label ?? '-' }} {{ $pembayaran->tagihan->tahun ?? '-' }}
+                        @endif
+                    </span>
                 </div>
                 <div class="info-row">
                     <span class="info-label">Nominal Pembayaran</span>

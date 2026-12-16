@@ -71,6 +71,58 @@ it('uses the configured tariff as the default in billing forms', function () {
         ->assertSee('name="nominal" value="6000"', false);
 });
 
+it('shares a rolling period list between admin and petugas forms', function () {
+    $petugas = User::factory()->create(['role' => 'petugas', 'rt' => '001']);
+    $admin = User::factory()->create(['role' => 'admin']);
+    $futureYear = now()->year + 12;
+
+    createTagihanForDeletionTest(['tahun' => $futureYear, 'bulan' => 1]);
+
+    $this->actingAs($petugas)
+        ->get(route('tagihan.index'))
+        ->assertOk()
+        ->assertSee('value="2026-01">Januari 2026', false)
+        ->assertSee('value="'.sprintf('%04d-01', $futureYear).'"', false);
+
+    $this->actingAs($admin)
+        ->get(route('tagihan.create'))
+        ->assertOk()
+        ->assertSee('value="2026-01"', false)
+        ->assertSee('value="'.sprintf('%04d-01', $futureYear).'"', false);
+});
+
+it('sets manual petugas bill due dates to the last day of the selected period', function () {
+    $petugas = User::factory()->create(['role' => 'petugas', 'rt' => '001']);
+    $warga = Warga::create([
+        'nik' => '3200000000002099',
+        'nama_kepala_keluarga' => 'Warga Petugas Periode',
+        'alamat' => 'Jalan Test',
+        'rt' => '001',
+        'rw' => '001',
+    ]);
+
+    foreach ([
+        '2026-12' => '2026-12-31',
+        '2027-01' => '2027-01-31',
+        '2027-02' => '2027-02-28',
+        '2028-02' => '2028-02-29',
+    ] as $periode => $jatuhTempo) {
+        $this->actingAs($petugas)
+            ->post(route('tagihan.store'), [
+                'warga_id' => $warga->id,
+                'periode' => $periode,
+                'nominal' => 6000,
+            ])
+            ->assertRedirect(route('tagihan.index'));
+
+        [$tahun, $bulan] = explode('-', $periode);
+        expect(Tagihan::where('warga_id', $warga->id)
+            ->where('tahun', $tahun)
+            ->where('bulan', $bulan)
+            ->value('jatuh_tempo'))->toBe($jatuhTempo);
+    }
+});
+
 it('shows warga only their own bills in the list and dashboard', function () {
     $oman = User::factory()->create(['role' => 'warga', 'name' => 'Oman']);
     $ahmad = User::factory()->create(['role' => 'warga', 'name' => 'Ahmad']);
@@ -313,4 +365,138 @@ it('does not restore a bill when the same resident already has an active bill fo
     expect(Tagihan::count())->toBe(1)
         ->and(Tagihan::first()->id)->toBe($activeTagihan->id)
         ->and(Tagihan::onlyTrashed()->find($deletedTagihan->id))->not->toBeNull();
+});
+
+it('generates twelve monthly bills for an annual billing request', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $warga = Warga::create([
+        'nik' => '3200000000003001',
+        'nama_kepala_keluarga' => 'Warga Tahunan',
+        'alamat' => 'Jalan Tahunan',
+        'rt' => '001',
+        'rw' => '001',
+        'status' => 'aktif',
+    ]);
+
+    $this->actingAs($admin)
+        ->post(route('tagihan.generate-tahunan.store'), [
+            'tahun' => 2027,
+            'nominal' => 6000,
+            'keterangan' => 'Iuran air tahunan',
+            'warga_ids' => [$warga->id],
+        ])
+        ->assertRedirect(route('tagihan.index', ['tahun' => 2027]))
+        ->assertSessionHas('success');
+
+    expect(Tagihan::where('warga_id', $warga->id)
+        ->where('tahun', 2027)
+        ->count())->toBe(12);
+
+    expect(Tagihan::where('warga_id', $warga->id)
+        ->where('tahun', 2027)
+        ->where('nominal', 6000)
+        ->count())->toBe(12);
+
+    expect(Tagihan::where('warga_id', $warga->id)
+        ->where('tahun', 2027)
+        ->where('bulan', 2)
+        ->value('jatuh_tempo'))->toBe('2027-02-28');
+
+    expect(Tagihan::where('warga_id', $warga->id)
+        ->where('tahun', 2027)
+        ->where('bulan', 12)
+        ->value('jatuh_tempo'))->toBe('2027-12-31');
+});
+
+it('skips existing periods and prevents duplicate annual generation', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $warga = Warga::create([
+        'nik' => '3200000000003002',
+        'nama_kepala_keluarga' => 'Warga Duplikasi',
+        'alamat' => 'Jalan Duplikasi',
+        'rt' => '002',
+        'rw' => '001',
+        'status' => 'aktif',
+    ]);
+
+    foreach ([1, 2, 3] as $bulan) {
+        Tagihan::create([
+            'warga_id' => $warga->id,
+            'bulan' => $bulan,
+            'tahun' => 2027,
+            'nominal' => 5000,
+            'jatuh_tempo' => sprintf('2027-%02d-28', $bulan),
+            'status' => 'lunas',
+            'keterangan' => 'Tagihan lama',
+        ]);
+    }
+
+    $payload = [
+        'tahun' => 2027,
+        'nominal' => 6000,
+        'warga_ids' => [$warga->id],
+    ];
+
+    $this->actingAs($admin)
+        ->post(route('tagihan.generate-tahunan.store'), $payload)
+        ->assertRedirect(route('tagihan.index', ['tahun' => 2027]))
+        ->assertSessionHas('success');
+
+    expect(Tagihan::where('warga_id', $warga->id)
+        ->where('tahun', 2027)
+        ->count())->toBe(12);
+
+    expect(Tagihan::where('warga_id', $warga->id)
+        ->whereIn('bulan', [1, 2, 3])
+        ->where('tahun', 2027)
+        ->pluck('nominal')
+        ->every(fn ($nominal) => $nominal === 5000))->toBeTrue();
+
+    $this->post(route('tagihan.generate-tahunan.store'), $payload)
+        ->assertSessionHas('success');
+
+    expect(Tagihan::where('warga_id', $warga->id)
+        ->where('tahun', 2027)
+        ->count())->toBe(12);
+});
+
+it('uses february 29 in leap years for annual due dates', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $warga = Warga::create([
+        'nik' => '3200000000003003',
+        'nama_kepala_keluarga' => 'Warga Kabisat',
+        'alamat' => 'Jalan Kabisat',
+        'rt' => '003',
+        'rw' => '001',
+        'status' => 'aktif',
+    ]);
+
+    $this->actingAs($admin)
+        ->post(route('tagihan.generate-tahunan.store'), [
+            'tahun' => 2028,
+            'nominal' => 6000,
+            'warga_ids' => [$warga->id],
+        ])
+        ->assertRedirect(route('tagihan.index', ['tahun' => 2028]));
+
+    expect(Tagihan::where('warga_id', $warga->id)
+        ->where('tahun', 2028)
+        ->where('bulan', 2)
+        ->value('jatuh_tempo'))->toBe('2028-02-29');
+});
+
+it('restricts annual generation routes and page to admins', function () {
+    foreach (['petugas', 'warga'] as $role) {
+        $user = User::factory()->create(['role' => $role]);
+
+        $this->actingAs($user)
+            ->get(route('tagihan.generate-tahunan.form'))
+            ->assertForbidden();
+
+        $this->post(route('tagihan.generate-tahunan.store'), [
+            'tahun' => 2027,
+            'nominal' => 6000,
+            'warga_ids' => [],
+        ])->assertForbidden();
+    }
 });

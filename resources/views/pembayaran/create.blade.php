@@ -7,6 +7,9 @@
     $isWarga = auth()->user()?->role === 'warga';
     $isPetugas = auth()->user()?->role === 'petugas';
     $selectedTagihanId = old('tagihan_id', request('tagihan_id'));
+    $selectedWargaId = old('warga_id', request('warga_id'));
+    $selectedTahun = old('tahun', request('tahun'));
+    $selectedJenisPembayaran = old('jenis_pembayaran', request('jenis_pembayaran', 'bulanan'));
     $annualData = ($annualTagihans ?? collect())->map(function ($tagihan) {
         return [
             'warga_id' => $tagihan->warga_id,
@@ -65,6 +68,30 @@
     @media (min-width: 992px) {
         #pembayaran-create-page .grid-layout {
             grid-template-columns: 1.1fr 0.9fr;
+        }
+    }
+
+    #pembayaran-create-page .grid-layout.warga-payment-layout {
+        grid-template-columns: minmax(0, 780px);
+        justify-content: center;
+    }
+
+    @media (max-width: 640px) {
+        #pembayaran-create-page {
+            padding: 16px 12px;
+        }
+
+        #pembayaran-create-page .form-card,
+        #pembayaran-create-page .qris-card {
+            padding: 16px;
+        }
+
+        #pembayaran-create-page .form-actions {
+            flex-wrap: wrap;
+        }
+
+        #pembayaran-create-page .form-actions > * {
+            flex: 1 1 140px;
         }
     }
 
@@ -203,7 +230,7 @@
             </div>
         @endif
 
-        <div class="grid-layout">
+        <div class="grid-layout {{ $isWarga ? 'warga-payment-layout' : '' }}">
             <!-- Card Form Utama -->
             <div class="form-card">
                 <form action="{{ route('pembayaran.store') }}" method="POST" id="form-pembayaran">
@@ -213,14 +240,14 @@
                         <label>Pilih Jenis Pembayaran</label>
                         <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">
                             <label style="display:flex;gap:8px;align-items:flex-start;border:1px solid #d5dfed;border-radius:9px;padding:12px;margin:0;cursor:pointer;">
-                                <input type="radio" name="jenis_pembayaran" value="bulanan" checked>
+                                <input type="radio" name="jenis_pembayaran" value="bulanan" @checked($selectedJenisPembayaran === 'bulanan')>
                                 <span>
                                     <strong style="display:block;color:#102a63;">Pembayaran Bulanan</strong>
                                     <span style="color:#64748b;font-size:12px;">Bayar satu periode tagihan.</span>
                                 </span>
                             </label>
                             <label style="display:flex;gap:8px;align-items:flex-start;border:1px solid #d5dfed;border-radius:9px;padding:12px;margin:0;cursor:pointer;">
-                                <input type="radio" name="jenis_pembayaran" value="tahunan">
+                                <input type="radio" name="jenis_pembayaran" value="tahunan" @checked($selectedJenisPembayaran === 'tahunan')>
                                 <span>
                                     <strong style="display:block;color:#102a63;">Pembayaran Tahunan</strong>
                                     <span style="color:#64748b;font-size:12px;">Bayar seluruh tagihan belum lunas dalam satu tahun.</span>
@@ -236,7 +263,7 @@
                             <select name="warga_id" id="monthly-warga" class="form-control" style="margin-bottom:10px;">
                                 <option value="">-- Pilih Warga --</option>
                                 @foreach ($wargas ?? [] as $warga)
-                                    <option value="{{ $warga->id }}">{{ $warga->nama_kepala_keluarga }} - RT {{ $warga->rt }}</option>
+                                    <option value="{{ $warga->id }}" @selected((string) $selectedWargaId === (string) $warga->id)>{{ $warga->nama_kepala_keluarga }} - RT {{ $warga->rt }}</option>
                                 @endforeach
                             </select>
                         @endif
@@ -268,7 +295,7 @@
                             <select name="tahun" id="annual-tahun" class="form-control">
                                 <option value="">-- Pilih Tahun --</option>
                                 @foreach ($tahunOptions ?? [] as $tahun)
-                                    <option value="{{ $tahun }}">{{ $tahun }}</option>
+                                    <option value="{{ $tahun }}" @selected((string) $selectedTahun === (string) $tahun)>{{ $tahun }}</option>
                                 @endforeach
                             </select>
                         </div>
@@ -286,7 +313,7 @@
                                 </tbody>
                             </table>
                         </div>
-                        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px;">
+                        <div class="annual-payment-summary" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px;">
                             <div style="background:#eff6ff;border-radius:8px;padding:10px;">
                                 <span style="display:block;color:#64748b;font-size:11px;">Bulan belum lunas</span>
                                 <strong id="annual-unpaid-count">0</strong>
@@ -483,4 +510,15 @@
     updateAnnualSummary();
     @endif
 </script>
+<style>
+    @media (max-width: 640px) {
+        #pembayaran-create-page .annual-payment-summary {
+            grid-template-columns: 1fr !important;
+        }
+
+        #pembayaran-create-page .form-group > div[style*="repeat(2"] {
+            grid-template-columns: 1fr !important;
+        }
+    }
+</style>
 @endsection

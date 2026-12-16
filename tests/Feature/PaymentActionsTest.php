@@ -36,6 +36,7 @@ it('shows warga a selected bill to pay and prevents marking it paid with cash', 
         ->get(route('pembayaran.create', ['tagihan_id' => $tagihan->id]))
         ->assertOk()
         ->assertSee('value="'.$tagihan->id.'" data-nominal="25000" selected', false)
+        ->assertSee('warga-payment-layout')
         ->assertSee('QRIS (Midtrans)')
         ->assertDontSee('value="Tunai"', false);
 
@@ -84,6 +85,17 @@ it('preselects the warga and bill when a petugas starts a payment from tagihan',
         ->assertOk()
         ->assertSee('value="'.$warga->id.'" selected', false)
         ->assertSee('const oldTagihanPetugasId = "'.$tagihan->id.'"', false);
+
+    $this->get(route('pembayaran.create', [
+        'jenis_pembayaran' => 'tahunan',
+        'warga_id' => $warga->id,
+        'tahun' => $tagihan->tahun,
+    ]))
+        ->assertOk()
+        ->assertSee('name="jenis_pembayaran" value="tahunan" checked', false)
+        ->assertSee('id="annual-warga"', false)
+        ->assertSee('value="'.$warga->id.'" selected', false)
+        ->assertSee('value="'.$tagihan->tahun.'" selected', false);
 });
 
 it('admin can record an annual cash payment and settle only unpaid monthly bills', function () {

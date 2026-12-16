@@ -1203,6 +1203,12 @@
                     <div>
                         <h3 class="petugas-card-title">Catat Pembayaran Manual</h3>
                         <p class="petugas-card-sub">Pilih warga dan tagihan yang akan dibayar. Nominal akan mengikuti tagihan yang sudah dibuat oleh Admin.</p>
+                        <a href="{{ route('pembayaran.create', array_filter([
+                            'jenis_pembayaran' => 'tahunan',
+                            'warga_id' => $selectedWargaId ?: null,
+                        ])) }}" style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;color:#1260e8;font-size:12px;font-weight:700;text-decoration:none;">
+                            <i class="fa-solid fa-calendar-days"></i> Catat Pembayaran Tahunan
+                        </a>
                     </div>
                 </div>
 

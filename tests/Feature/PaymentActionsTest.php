@@ -5,6 +5,14 @@ use App\Models\Tagihan;
 use App\Models\User;
 use App\Models\Warga;
 
+it('allows admin to open the payment index', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+
+    $this->actingAs($admin)
+        ->get(route('pembayaran.index'))
+        ->assertOk();
+});
+
 it('shows warga a selected bill to pay and prevents marking it paid with cash', function () {
     $user = User::factory()->create(['role' => 'warga']);
     $warga = Warga::create([

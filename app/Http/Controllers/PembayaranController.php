@@ -25,6 +25,11 @@ class PembayaranController extends Controller
         return (auth()->user()?->role ?? null) === 'petugas';
     }
 
+    private function isWarga(): bool
+    {
+        return (auth()->user()?->role ?? null) === 'warga';
+    }
+
     private function petugasRt(): ?string
     {
         if (! $this->isPetugas()) {
